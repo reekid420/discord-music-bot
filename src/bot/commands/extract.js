@@ -108,7 +108,7 @@ export async function execute(interaction) {
     output: outTemplate,
     noPlaylist: true,
     noWarnings: true,
-    ffmpegLocation: process.env.FFMPEG_BIN || 'ffmpeg', // system ffmpeg (see DEPLOYMENT.md)
+    ffmpegLocation: process.env.FFMPEG_BIN || 'ffmpeg', // system ffmpeg (see docs/deployment.md)
   };
 
   if (isAudio) {
