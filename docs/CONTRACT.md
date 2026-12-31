@@ -182,7 +182,7 @@ The handshake checks the same session cookie and fails with `unauthorized` witho
 | `queueUpdate` | Server to browser | `{guildId, queue}` | Tracks are added, removed, shuffled, moved or skipped, or the queue ends |
 | `playerDisconnect` | Server to browser | `{guildId}` | The queue is deleted: `/stop`, auto-leave, a kick or a failed voice connection |
 
-The track in `trackStart` has no `durationMs`. It is built by hand in `src/bot/player/setup.js`. The page asks for the full state after it.
+The track in `trackStart` comes from `serializeTrack`, like every other track. The page asks for the full state after it.
 
 Inside the process these are emitted on the Discord client. `src/bot/player/setup.js` sends them all, `/remove` and `/shuffle` send `playerQueueUpdate`, and `src/web/server.js` listens:
 

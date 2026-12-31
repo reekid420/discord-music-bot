@@ -4,6 +4,7 @@ import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
 import { YoutubeDlpExtractor } from './YoutubeDlpExtractor.js';
 import { captureQueueSnapshot, clearQueueSnapshot } from '../utils/queuePersist.js';
+import { serializeTrack } from '../utils/trackDto.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
 import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
@@ -50,17 +51,9 @@ export async function setupPlayer(client) {
     clearVotes(queue.guild.id);
     if (guard.onStart(queue, track)) return;
     checkAutoLeave(client, queue.guild);
-    const meta = {
-      title: track.title,
-      artist: track.author,
-      duration: track.duration,
-      thumbnail: track.thumbnail,
-      url: track.url,
-      requestedBy: track.requestedBy?.tag || 'Unknown',
-    };
     console.log(`[Player] Now playing: ${track.title} in ${queue.guild.name}`);
     captureQueueSnapshot(queue.guild.id);
-    client.emit('playerTrackStart', queue.guild.id, meta, queue);
+    client.emit('playerTrackStart', queue.guild.id, serializeTrack(track), queue);
   });
 
   player.events.on('audioTrackAdd', (queue, track) => {

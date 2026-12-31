@@ -69,4 +69,3 @@ Add new decisions here with their date.
 ## Loose ends
 
 - The dashboard still says "Groove", the bot's old name, in `src/web/public/index.html`. Changing it is visible, so it needs his OK.
-- `src/bot/player/setup.js` builds the track for `trackStart` by hand, without `durationMs`. `serializeTrack` would do.
