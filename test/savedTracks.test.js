@@ -214,6 +214,25 @@ describe('commands', () => {
   });
 
   it.each([
+    ['stored details', 180_000],
+    ['a lookup', undefined],
+  ])('/replay gives tracks from %s to the person who ran it', async (_name, durationMs) => {
+    db.getQueueSnapshot.mockReturnValue({
+      current: { url: YOUTUBE, title: 'Old', durationMs },
+      position: 0,
+      tracks: [],
+      volume: 50,
+    });
+    const i = interaction();
+    await execute('replay', i);
+    const requester =
+      durationMs === undefined
+        ? player.search.mock.calls[0][1].requestedBy
+        : queue.added[0].requestedBy;
+    expect(requester).toBe(i.user);
+  });
+
+  it.each([
     ['a track is playing', { currentTrack: {} }],
     ['tracks are waiting', { tracks: { size: 1 } }],
   ])('/replay refuses when %s', async (_name, state) => {

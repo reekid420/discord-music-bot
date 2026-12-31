@@ -7,7 +7,6 @@ Updated December 31, 2026, for commit `d2f2196`. Remove an entry in the same cha
 ## Playback and commands
 
 - **`/play` sometimes answers Discord too late.** Seen on December 19, 2026. Discord gives a command 3 seconds. The person then sees "The application did not respond". Why it was late is not known. It no longer stops the bot.
-- **Tracks restored by `/replay` have no requester.** From the code. Only a DJ can remove them.
 - **A refused link gets an unclear answer.** From the code. `/play` says "Something went wrong with that song", also when the link is not a real audio or video file. A clearer answer is being built.
 - **yt-dlp can keep running after a TikTok is skipped.** From the code. A fix is being built, together with one for TikTok playback on Node 26.
 - **Opening YouTube's HLS audio has no time limit.** From the code. A track can hang there. A limit is being built.

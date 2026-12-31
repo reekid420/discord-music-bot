@@ -7,6 +7,7 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 ### Fixed
 
 - `/playlist add` saves every track of a SoundCloud or Spotify playlist or album, up to 200, instead of only the first.
+- Tracks restored by `/replay` belong to the person who ran it, who can now remove them.
 
 ## [Faster start, links and phone layout] - 2026-12-31
 
