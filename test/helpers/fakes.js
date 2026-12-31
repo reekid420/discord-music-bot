@@ -29,6 +29,8 @@ export function fakeQueue({ current = null, tracks = [], volume = 80, position =
   };
 
   const queue = {
+    deleted: false,
+    channel: {},
     currentTrack: typeof current === 'string' ? fakeTrack(current) : current,
     repeatMode: 0,
     tracks: {
@@ -49,13 +51,15 @@ export function fakeQueue({ current = null, tracks = [], volume = 80, position =
       isPlaying: () => Boolean(queue.currentTrack),
       setPaused: vi.fn(),
       setVolume: vi.fn((v) => (queue.node.volume = v)),
+      play: vi.fn(async () => (queue.currentTrack = store.shift())),
       skip: vi.fn(),
       seek: vi.fn(async () => true),
     },
     isPlaying: () => queue.node.isPlaying(),
     isEmpty: () => store.length === 0,
     setRepeatMode: vi.fn((mode) => (queue.repeatMode = mode)),
-    addTrack: (track) => store.push(track),
+    addTrack: (tracks) => store.push(...[tracks].flat()),
+    tasksQueue: { acquire: () => ({ getTask: async () => {} }), release: vi.fn() },
     removeTrack: (index) => {
       const found = indexOf(index);
       return found < 0 ? null : store.splice(found, 1)[0];
@@ -102,7 +106,16 @@ export function fakeClient({ guilds = [] } = {}) {
   client.io = { to: vi.fn(() => room), emitState: vi.fn() };
   client.player = {
     queues: { get: (id) => queues.get(id) ?? null },
-    search: vi.fn(async () => ({ tracks: [] })),
+    nodes: {
+      create: vi.fn((guild) => {
+        if (!queues.has(guild.id)) queues.set(guild.id, fakeQueue());
+        return queues.get(guild.id);
+      }),
+    },
+    // A link is found, words are not
+    search: vi.fn(async (query) => ({
+      tracks: /^https?:/.test(query) ? [fakeTrack(query, { url: query })] : [],
+    })),
     play: vi.fn(async (channel, url) => {
       const track = fakeTrack(url, { url });
       const guildId = channel.guild.id;
