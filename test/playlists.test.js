@@ -274,6 +274,12 @@ describe('importing a playlist', () => {
     expect(titlesOf(playlist)).toEqual(['A', 'B']);
   });
 
+  it('says when a playlist or album link has no tracks', async () => {
+    const playlist = createPlaylist('me', 'Import empty', '1');
+    const text = await ways.Discord(playlist, ALBUM, { tracks: [], playlist: null });
+    expect(text).toContain('No tracks found in that playlist or album.');
+  });
+
   it('reports a database error and adds nothing', async () => {
     const playlist = playlistWithTracks('me', 'Import broken', '1', ['A']);
     const res = await refusing('C', () => viaDashboard(playlist, ['B', 'C']));

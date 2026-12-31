@@ -4,7 +4,6 @@ import {
   canSeek,
   formatMs,
   fractionAlong,
-  isYouTubePlaylistUrl,
   pickGuild,
   positionAfter,
 } from '../src/web/public/js/state.js';
@@ -110,15 +109,4 @@ it('opens the remembered server only while the bot is in it', () => {
   expect(pickGuild(guilds, '3')).toBe('1');
   expect(pickGuild(guilds, null)).toBe('1');
   expect(pickGuild([], '1')).toBeNull();
-});
-
-it.each([
-  ['https://www.youtube.com/playlist?list=PL1', true],
-  ['https://music.youtube.com/playlist?list=PL1', true],
-  ['https://m.youtube.com/watch?v=a&list=PL1', true],
-  ['https://www.youtube.com/watch?v=a', false],
-  ['https://music.youtube.com.example.com/playlist?list=PL1', false],
-  ['some song', false],
-])('isYouTubePlaylistUrl(%s) is %s', (url, expected) => {
-  expect(isYouTubePlaylistUrl(url)).toBe(expected);
 });

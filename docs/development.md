@@ -17,7 +17,7 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 
 ## What the tests cover
 
-`npm test` runs 551 tests: 515 in Vitest and 36 in plain Node.
+`npm test` runs 589 tests: 553 in Vitest and 36 in plain Node.
 
 | Files in `test/` | Cover |
 | --- | --- |
@@ -32,6 +32,7 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 | `autoLeave`, `events` | Leaving an empty channel, replies that Discord refuses |
 | `queueSnapshot`, `savedTracks` | Saved queues, `/replay` and `/playlist play` |
 | `voiceClaim`, `play` | Requests from another voice channel, and what `/play` says after an error |
+| `playlistLinks` | Which links are playlists, for the page and the server alike, and what the page says after an import |
 | `spotifyLinks` | Addresses of the tracks of a Spotify playlist or album, in the saved queue, `/queue` and imports |
 | `speed` | Kept lookups, preparing the next track, joining early |
 | `webFile`, `webFilePlayer` | Files from other websites, with real files on a local server |

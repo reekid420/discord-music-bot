@@ -7,6 +7,7 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 ### Fixed
 
 - `/playlist add` saves every track of a SoundCloud or Spotify playlist or album, up to 200, instead of only the first.
+- The dashboard does the same when you add such a link to a saved playlist, and says how many tracks were added, skipped and left out.
 - `/replay` restores the songs of Spotify playlists and albums. It lost them or played other songs. Their links in messages and the queue also open now.
 - Tracks restored by `/replay` belong to the person who ran it, who can now remove them.
 

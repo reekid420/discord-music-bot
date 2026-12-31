@@ -37,7 +37,7 @@ Shows position, title, artist, length and who asked for it. You can remove a tra
 Each card shows the name, the number of tracks and whether it is public. Open one to:
 
 - add a song by name or link, also a link to an audio or video file
-- import a YouTube playlist; links already in it are skipped
+- import a playlist or album from YouTube, SoundCloud or Spotify, up to 200 tracks; the page says how many were added, how many were already there and how many were left out
 - remove tracks
 - play all of it
 - delete it

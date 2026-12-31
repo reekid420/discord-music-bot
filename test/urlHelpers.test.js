@@ -1,26 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { isYouTubePlaylistUrl, isUrl, pickSearchEngine } from '../src/bot/utils/urlHelpers.js';
+import { isUrl, pickSearchEngine } from '../src/bot/utils/urlHelpers.js';
 
 const QT = { AUTO: 'auto', YOUTUBE_SEARCH: 'yt_search' };
-
-describe('isYouTubePlaylistUrl', () => {
-  it('detects youtube.com playlist links', () => {
-    expect(isYouTubePlaylistUrl('https://www.youtube.com/playlist?list=PL123')).toBe(true);
-    expect(isYouTubePlaylistUrl('https://youtube.com/watch?v=abc&list=PL123')).toBe(true);
-  });
-
-  it('detects playlist links from YouTube Music and the mobile site', () => {
-    expect(isYouTubePlaylistUrl('https://music.youtube.com/playlist?list=PL123')).toBe(true);
-    expect(isYouTubePlaylistUrl('https://m.youtube.com/watch?v=abc&list=PL123')).toBe(true);
-    expect(isYouTubePlaylistUrl('https://youtube.com.example.com/playlist?list=PL1')).toBe(false);
-  });
-
-  it('rejects non-playlist and non-youtube URLs', () => {
-    expect(isYouTubePlaylistUrl('https://www.youtube.com/watch?v=abc')).toBe(false);
-    expect(isYouTubePlaylistUrl('https://youtu.be/abc?list=PL1')).toBe(false); // youtu.be not matched
-    expect(isYouTubePlaylistUrl('not a url')).toBe(false);
-  });
-});
 
 describe('isUrl', () => {
   it('matches http(s) URLs only', () => {

@@ -908,6 +908,9 @@ body {
   overflow-wrap: anywhere;
   pointer-events: none; /* never covers a button */
 }
+.error-message.notice {
+  border-color: var(--success);
+}
 
 /* ─── Empty State ─── */
 .empty-state {
