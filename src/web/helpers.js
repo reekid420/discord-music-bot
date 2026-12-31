@@ -1,4 +1,4 @@
-import { getGuildSettings } from '../db/database.js';
+import { queueOptions } from '../bot/utils/queueOptions.js';
 import { serializeTrack } from '../bot/utils/trackDto.js';
 
 export { serializeTrack };
@@ -54,19 +54,7 @@ export async function resolveVoiceChannel(client, guild) {
  * @param {string} guildId
  */
 export function queueNodeDefaults(guildId) {
-  let volume = 80;
-  try {
-    volume = Math.max(1, Math.min(100, getGuildSettings(guildId)?.default_volume ?? 80));
-  } catch {
-    // DB unavailable — fall back to hardcoded default
-  }
-  return {
-    metadata: {},
-    volume,
-    leaveOnEmpty: true,
-    leaveOnEmptyCooldown: 300_000,
-    leaveOnEnd: false,
-  };
+  return queueOptions(guildId);
 }
 
 /**

@@ -24,5 +24,6 @@ export async function execute(interaction) {
   }
 
   queue.node.setPaused(false);
+  interaction.client.io?.emitState(interaction.guildId);
   await interaction.reply('▶️ Resumed.');
 }

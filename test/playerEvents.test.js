@@ -1,0 +1,121 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('discord-player', async (importOriginal) => ({
+  ...(await importOriginal()),
+  Player: class {
+    events = new EventEmitter();
+    extractors = { loadMulti: async () => {}, register: async () => {} };
+    on() {}
+  },
+}));
+vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: vi.fn() }));
+vi.mock('../src/bot/utils/queuePersist.js', () => ({
+  captureQueueSnapshot: vi.fn(),
+  clearQueueSnapshot: vi.fn(),
+}));
+vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => ({ auto_leave_s: 0 }) }));
+
+const { setupPlayer } = await import('../src/bot/player/setup.js');
+const { captureQueueSnapshot, clearQueueSnapshot } =
+  await import('../src/bot/utils/queuePersist.js');
+const { castVote, clearVotes, getVoteState } = await import('../src/bot/utils/voteSkip.js');
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const track = { title: 'Song', durationMS: 200_000 };
+let client, events, queue;
+
+beforeEach(async () => {
+  for (const method of ['log', 'warn', 'error']) {
+    vi.spyOn(console, method).mockImplementation(() => {});
+  }
+  client = Object.assign(new EventEmitter(), { user: { id: 'bot' } });
+  ({ events } = await setupPlayer(client));
+  captureQueueSnapshot.mockClear();
+  clearQueueSnapshot.mockClear();
+  queue = {
+    guild: { id: 'guild', name: 'Guild', members: { cache: new Map() } },
+    metadata: { channel: { send: vi.fn().mockResolvedValue() } },
+    connection: { state: { status: 'ready' } },
+    repeatMode: 0,
+    setRepeatMode: vi.fn(),
+    tracks: { store: [] },
+    node: { streamTime: 0, playbackTime: 0, isPaused: () => false },
+    delete: vi.fn(),
+  };
+});
+
+afterEach(() => {
+  clearVotes('guild');
+  vi.restoreAllMocks();
+});
+
+function vote() {
+  const channel = { members: { filter: () => ({ size: 4 }) } };
+  castVote('guild', 'user', 'song', channel, 0.5, () => {});
+  expect(getVoteState('guild')).not.toBeNull();
+}
+
+it('clears votes when a track starts, even the same track again', () => {
+  vote();
+  events.emit('playerStart', queue, track);
+  expect(getVoteState('guild')).toBeNull();
+});
+
+it('reports a deleted queue as disconnected and clears its votes', () => {
+  const disconnected = vi.fn();
+  client.on('playerDisconnect', disconnected);
+  vote();
+  events.emit('queueDelete', queue);
+  expect(disconnected).toHaveBeenCalledExactlyOnceWith('guild');
+  expect(getVoteState('guild')).toBeNull();
+});
+
+describe('skip log', () => {
+  it('says error only when no stream could be opened', () => {
+    events.emit('playerSkip', queue, track, 'MANUAL');
+    expect(console.log).toHaveBeenCalledWith('[Player] Track skipped (MANUAL): Song');
+    expect(console.error).not.toHaveBeenCalled();
+    events.emit('playerSkip', queue, track, 'ERR_NO_STREAM');
+    expect(console.error).toHaveBeenCalledWith(
+      '[Player] Track skipped (error: ERR_NO_STREAM): Song'
+    );
+  });
+});
+
+describe('the saved queue', () => {
+  it('is kept when the last track failed', async () => {
+    events.emit('playerSkip', queue, track, 'ERR_NO_STREAM');
+    events.emit('emptyQueue', queue);
+    await settle();
+    expect(captureQueueSnapshot).not.toHaveBeenCalled();
+    expect(clearQueueSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('is cleared when the last track played to its end', () => {
+    queue.node.streamTime = 200_000;
+    events.emit('playerFinish', queue, track);
+    events.emit('emptyQueue', queue);
+    expect(clearQueueSnapshot).toHaveBeenCalledWith('guild');
+  });
+});
+
+describe('player errors', () => {
+  const aborted = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+
+  it('tells the channel and starts over when voice does not connect', async () => {
+    queue.connection.state.status = 'connecting';
+    events.emit('error', queue, aborted);
+    await settle();
+    expect(queue.metadata.channel.send.mock.calls[0][0].content).toMatch(
+      "Couldn't connect to the voice channel"
+    );
+    expect(queue.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the queue alone for other errors', () => {
+    events.emit('error', queue, aborted);
+    events.emit('error', queue, new Error('decode'));
+    expect(queue.delete).not.toHaveBeenCalled();
+  });
+});

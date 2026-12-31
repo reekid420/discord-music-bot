@@ -3,6 +3,7 @@ import { QueryType } from 'discord-player';
 import { getMemberVoiceChannel, isInSameVC } from '../utils/permissions.js';
 import { useQueue } from 'discord-player';
 import { getQueueSnapshot } from '../../db/database.js';
+import { queueOptions } from '../utils/queueOptions.js';
 
 export const data = new SlashCommandBuilder()
   .setName('replay')
@@ -43,13 +44,11 @@ export async function execute(interaction) {
   for (const url of urls) {
     try {
       const result = await player.play(vc, url, {
-        nodeOptions: {
-          metadata: { channel: interaction.channel, guild: interaction.guild },
-          volume: Math.max(1, Math.min(100, snapshot.volume || 80)),
-          leaveOnEmpty: true,
-          leaveOnEmptyCooldown: 300_000,
-          leaveOnEnd: false,
-        },
+        nodeOptions: queueOptions(
+          interaction.guildId,
+          { channel: interaction.channel, guild: interaction.guild },
+          snapshot.volume || 80
+        ),
         searchEngine: QueryType.AUTO,
       });
       restored++;

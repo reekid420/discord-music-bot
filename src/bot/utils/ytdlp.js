@@ -37,15 +37,27 @@ function checkTarget(target) {
   return link;
 }
 
+// SIGKILL, so that a process stuck on the network cannot outlive its timeout.
+const spawnOptions = (timeoutMs) => ({ timeout: timeoutMs, killSignal: 'SIGKILL' });
+
 /**
  * Run yt-dlp to completion, for metadata and downloads.
  *
  * @param {string} target  An http(s) link or a `ytsearchN:` query
  * @param {Record<string, any>} [flags]
+ * @param {{ timeoutMs?: number }} [options]  `timeoutMs` ends the process after that long
  * @returns {Promise<any>} Parsed JSON when yt-dlp prints JSON, otherwise its output
  */
-export async function runYtdlp(target, flags) {
-  return youtubeDl(checkTarget(target), flags);
+export async function runYtdlp(target, flags, { timeoutMs } = {}) {
+  const checked = checkTarget(target);
+  if (!timeoutMs) return youtubeDl(checked, flags);
+
+  try {
+    return await youtubeDl(checked, flags, spawnOptions(timeoutMs));
+  } catch (err) {
+    if (err?.killed) throw new Error(`yt-dlp timed out after ${timeoutMs / 1000}s`, { cause: err });
+    throw err;
+  }
 }
 
 /**
@@ -54,7 +66,10 @@ export async function runYtdlp(target, flags) {
  *
  * @param {string} target  An http(s) link or a `ytsearchN:` query
  * @param {Record<string, any>} [flags]
+ * @param {{ timeoutMs?: number }} [options]  `timeoutMs` ends the process after that long
  */
-export function spawnYtdlp(target, flags) {
-  return youtubeDl.exec(checkTarget(target), flags);
+export function spawnYtdlp(target, flags, { timeoutMs } = {}) {
+  const checked = checkTarget(target);
+  if (!timeoutMs) return youtubeDl.exec(checked, flags);
+  return youtubeDl.exec(checked, flags, spawnOptions(timeoutMs));
 }

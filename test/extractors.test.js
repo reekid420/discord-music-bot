@@ -74,7 +74,7 @@ describe('YoutubeDlpExtractor.handle', () => {
   ])('loads the playlist from %s', async (query, link) => {
     ytdlp.mockResolvedValue({ id: 'PL123', title: 'Mix', entries: [entry] });
     const result = await extractor.handle(query, {});
-    expect(ytdlp).toHaveBeenCalledWith(link, expect.objectContaining({ yesPlaylist: true }));
+    expect(ytdlp.mock.calls[0]).toMatchObject([link, { yesPlaylist: true }, { timeout: 90_000 }]);
     expect(result.playlist.title).toBe('Mix');
     expect(result.tracks).toHaveLength(1);
   });
@@ -87,7 +87,7 @@ describe('YoutubeDlpExtractor.handle', () => {
   ])('loads the single video from %s', async (query) => {
     ytdlp.mockResolvedValue(entry);
     const result = await extractor.handle(query, {});
-    expect(ytdlp).toHaveBeenCalledWith(query, expect.objectContaining({ noPlaylist: true }));
+    expect(ytdlp.mock.calls[0]).toMatchObject([query, { noPlaylist: true }, { timeout: 30_000 }]);
     expect(result.tracks).toHaveLength(1);
   });
 });
