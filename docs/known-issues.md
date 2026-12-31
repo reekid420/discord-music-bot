@@ -17,7 +17,6 @@ Updated December 31, 2026, for commit `f3d2cf8`. Remove an entry in the same cha
 
 ## Tools
 
-- `src/bot/deploy-commands.js` exits normally when registering fails. Read its output.
 - `npm run format` rewrites files that are not formatted yet, so a small change can turn into a big one. Check `git diff` after it.
 - `schema.sql` creates missing tables at start. It does not add a column to a table that exists.
 - The lockfile does not fix the yt-dlp version. [Deployment](deployment.md#update-the-live-bot) says how to keep the old file.
