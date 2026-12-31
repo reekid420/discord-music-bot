@@ -9,6 +9,12 @@ describe('isYouTubePlaylistUrl', () => {
     expect(isYouTubePlaylistUrl('https://youtube.com/watch?v=abc&list=PL123')).toBe(true);
   });
 
+  it('detects playlist links from YouTube Music and the mobile site', () => {
+    expect(isYouTubePlaylistUrl('https://music.youtube.com/playlist?list=PL123')).toBe(true);
+    expect(isYouTubePlaylistUrl('https://m.youtube.com/watch?v=abc&list=PL123')).toBe(true);
+    expect(isYouTubePlaylistUrl('https://youtube.com.example.com/playlist?list=PL1')).toBe(false);
+  });
+
   it('rejects non-playlist and non-youtube URLs', () => {
     expect(isYouTubePlaylistUrl('https://www.youtube.com/watch?v=abc')).toBe(false);
     expect(isYouTubePlaylistUrl('https://youtu.be/abc?list=PL1')).toBe(false); // youtu.be not matched
