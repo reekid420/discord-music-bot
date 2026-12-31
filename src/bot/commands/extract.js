@@ -1,19 +1,11 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { useQueue } from 'discord-player';
-import { unlink, stat } from 'fs';
-import { readdir } from 'fs/promises';
-import { promisify } from 'util';
-import { join } from 'path';
-import { tmpdir } from 'os';
-import { randomUUID } from 'crypto';
+import { ExtractError, isAudioFormat, takePlace, withDownload } from '../utils/extractMedia.js';
 import { writeVerboseLog } from '../utils/logger.js';
-import { parseHttpUrl, runYtdlp } from '../utils/ytdlp.js';
+import { parseHttpUrl } from '../utils/ytdlp.js';
 
-const unlinkAsync = promisify(unlink);
-const statAsync = promisify(stat);
-
-// Discord's default upload limit for non-boosted servers.
-const DISCORD_MAX_BYTES = 25 * 1024 * 1024;
+// Discord says what the limit is for each command. This is its lowest one.
+const LOWEST_UPLOAD_LIMIT = 10 * 1024 * 1024;
 
 const FORMAT_CHOICES = [
   { name: 'mp4 — video (default)', value: 'mp4' },
@@ -25,8 +17,6 @@ const FORMAT_CHOICES = [
   { name: 'webm — video', value: 'webm' },
   { name: 'mkv — video', value: 'mkv' },
 ];
-
-const AUDIO_FORMATS = new Set(['mp3', 'wav', 'flac', 'aac', 'ogg']);
 
 export const data = new SlashCommandBuilder()
   .setName('extract')
@@ -50,7 +40,6 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction) {
   const url = interaction.options.getString('url') || null;
   const format = interaction.options.getString('format') || 'mp4';
-  const isAudio = AUDIO_FORMATS.has(format);
 
   const log = (msg) => {
     console.log(`[Extract] ${msg}`);
@@ -62,206 +51,95 @@ export async function execute(interaction) {
   // Defer ephemerally — yt-dlp can take 10–30 s
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  // ─── Resolve URL & title ──────────────────────────────────────
-  let trackUrl;
-  let trackTitle = null;
-
+  let link;
   if (url) {
-    trackUrl = parseHttpUrl(url);
-    if (!trackUrl) {
+    link = parseHttpUrl(url);
+    if (!link) {
       return interaction.editReply({
         content: "❌ That doesn't look like a link. Paste the full address, starting with https://",
       });
     }
   } else {
-    // No URL provided → pull from the currently-playing track
+    // No URL provided → use the currently-playing track
     const queue = useQueue(interaction.guildId);
     if (!queue?.currentTrack) {
       return interaction.editReply({
         content: '❌ Nothing is playing right now and no URL was provided.',
       });
     }
-    trackUrl = queue.currentTrack.url;
-    trackTitle = queue.currentTrack.title;
-    log(`Using current track: "${trackTitle}" — ${trackUrl}`);
-  }
-
-  // ─── Fetch metadata (title) if we don't have it yet ───────────
-  if (!trackTitle) {
-    try {
-      log(`Fetching metadata for ${trackUrl}`);
-      const meta = await runYtdlp(trackUrl, {
-        dumpJson: true,
-        noPlaylist: true,
-        noWarnings: true,
-        skipDownload: true,
-      });
-      trackTitle = meta?.title || meta?.fulltitle || null;
-      log(`Resolved title: "${trackTitle}"`);
-    } catch (err) {
-      writeVerboseLog('Extract:meta', `Metadata fetch failed: ${err.message}`);
-      log(`Metadata fetch failed (will use URL fallback): ${err.message}`);
-      // Non-fatal — we'll fall back to the URL-based name
-    }
-  }
-
-  // ─── Build yt-dlp download options ────────────────────────────
-  const uid = randomUUID();
-  const tmpBase = join(tmpdir(), `miyabi-extract-${uid}`);
-  const outTemplate = `${tmpBase}.%(ext)s`;
-
-  /** @type {Record<string, any>} */
-  const ytdlpOpts = {
-    output: outTemplate,
-    noPlaylist: true,
-    noWarnings: true,
-    ffmpegLocation: process.env.FFMPEG_BIN || 'ffmpeg', // system ffmpeg (see docs/deployment.md)
-  };
-
-  if (isAudio) {
-    ytdlpOpts.extractAudio = true;
-    ytdlpOpts.audioFormat = format === 'ogg' ? 'vorbis' : format;
-    ytdlpOpts.audioQuality = 0; // best
-  } else {
-    // For video: download best streams and remux into the target container.
-    // Without ffmpegLocation yt-dlp may skip the merge and leave webm as-is.
-    ytdlpOpts.format = 'bestvideo+bestaudio/best';
-    ytdlpOpts.mergeOutputFormat = format; // mp4 / webm / mkv
-  }
-
-  // ─── Download ─────────────────────────────────────────────────
-  log(`Starting yt-dlp download — ${trackUrl} → ${format}`);
-  writeVerboseLog('Extract:ytdlp', `opts: ${JSON.stringify(ytdlpOpts)}`);
-
-  let filePath;
-  try {
-    await runYtdlp(trackUrl, ytdlpOpts);
-    filePath = await findOutputFile(tmpBase);
-
-    if (!filePath) {
-      throw new Error(
-        'yt-dlp finished but the output file could not be found in the temp directory.'
-      );
-    }
-    log(`Download complete: ${filePath}`);
-  } catch (err) {
-    console.error('[Extract] yt-dlp error:', err.message);
-    writeVerboseLog('Extract:ytdlp:error', err.stack || err.message);
-    return interaction.editReply({
-      content: "❌ Download failed. The link may be private, removed or from a site I can't read.",
-    });
-  }
-
-  // ─── Size check ───────────────────────────────────────────────
-  try {
-    const { size } = await statAsync(filePath);
-    const sizeMB = (size / 1024 / 1024).toFixed(2);
-    log(`File size: ${sizeMB} MB`);
-    if (size > DISCORD_MAX_BYTES) {
-      await unlinkAsync(filePath).catch(() => {});
+    link = parseHttpUrl(queue.currentTrack.url);
+    if (!link) {
       return interaction.editReply({
-        content:
-          `❌ The file is **${(size / 1024 / 1024).toFixed(1)} MB** — Discord's upload limit is 25 MB.\n` +
-          `Try again with an audio format such as \`mp3\` or \`aac\` to get a much smaller file.`,
+        content: '❌ An uploaded file is playing, so there is no link to download.',
       });
     }
-  } catch (err) {
-    writeVerboseLog('Extract:stat', `Could not stat file: ${err.message}`);
+    log(`Using current track: ${link}`);
   }
 
-  // ─── Build attachment filename ────────────────────────────────
-  const displayTitle = trackTitle || fallbackTitleFromUrl(trackUrl);
+  let givePlaceBack;
+  try {
+    givePlaceBack = takePlace(interaction.user.id);
+    const maxBytes = interaction.attachmentSizeLimit ?? LOWEST_UPLOAD_LIMIT;
+    await withDownload(link, { format, maxBytes }, (file) =>
+      sendFile(interaction, { ...file, isAudio: isAudioFormat(format) })
+    );
+    log('Done');
+  } catch (err) {
+    const known = err instanceof ExtractError;
+    const reason = err.cause?.reason ?? err.cause?.message ?? err.message;
+    console.error(`[Extract] ${known ? 'Refused' : 'Failed'}: ${reason}`);
+    writeVerboseLog('Extract:error', `${err.stack ?? err}\n${reason}`);
+    return interaction.editReply({
+      content: known
+        ? `❌ ${err.message}`
+        : "❌ Download failed. The link may be private, removed or from a site I can't read.",
+    });
+  } finally {
+    givePlaceBack?.();
+  }
+}
+
+/** Send a finished download to the person who asked for it. */
+async function sendFile(interaction, { path, title, extension, isAudio }) {
   const safeName =
-    displayTitle
+    title
       .replace(/[^\w\s\-().&,!']/g, '') // keep common punctuation
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 100) || 'track';
+  const type = extension.toUpperCase();
 
-  const ext = format === 'ogg' ? 'ogg' : format;
-  const attachmentName = `${safeName}.${ext}`;
-
-  // ─── Open DM & send ───────────────────────────────────────────
-  log(`Sending DM to ${interaction.user.tag}: "${attachmentName}"`);
   try {
     const dmChannel = await interaction.user.createDM();
     await dmChannel.send({
-      content: `🎵 Here's your extracted track from DJ Miyabi!\n**${displayTitle}** — \`${format.toUpperCase()}\``,
-      files: [{ attachment: filePath, name: attachmentName }],
+      content: `🎵 Here's your extracted track from DJ Miyabi!\n**${title}** — \`${type}\``,
+      files: [{ attachment: path, name: `${safeName}.${extension}` }],
     });
   } catch (err) {
-    await unlinkAsync(filePath).catch(() => {});
-
-    // Discord error 50007 = Cannot send messages to this user (DMs closed)
+    // 50007: this person does not accept messages
     if (err.code === 50007) {
-      log('DM failed — user has DMs disabled.');
-      return interaction.editReply({
-        content:
-          "❌ I couldn't send you a DM.\n" +
+      throw new ExtractError(
+        "I couldn't send you a DM.\n" +
           'Please enable **"Allow direct messages from server members"** in your Privacy Settings and try again.',
-      });
+        { cause: err }
+      );
     }
-
-    console.error('[Extract] DM send error:', err.message);
-    writeVerboseLog('Extract:dm:error', err.stack || err.message);
-    return interaction.editReply({
-      content: "❌ I couldn't send the file.",
-    });
+    // A server can have a higher limit than a DM.
+    if (err.code === 40005 || err.status === 413) {
+      throw new ExtractError('The file is too large to send in a DM.', { cause: err });
+    }
+    throw new ExtractError("I couldn't send the file.", { cause: err });
   }
 
-  // Clean up temp file
-  await unlinkAsync(filePath).catch(() => {});
-  log(`Done — temp file cleaned up.`);
-
-  // ─── Success reply ────────────────────────────────────────────
   const embed = new EmbedBuilder()
     .setColor(0x7c3aed)
     .setTitle('✅ Sent to your DMs!')
-    .setDescription(`**${displayTitle}**`)
+    .setDescription(`**${title}**`)
     .addFields(
-      { name: 'Format', value: format.toUpperCase(), inline: true },
+      { name: 'Format', value: type, inline: true },
       { name: 'Type', value: isAudio ? 'Audio' : 'Video', inline: true }
     )
     .setFooter({ text: 'Check your DMs — the file is on its way!' })
     .setTimestamp();
-
   await interaction.editReply({ embeds: [embed] });
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/**
- * After yt-dlp writes `<tmpBase>.<ext>`, find whatever file it created.
- * yt-dlp replaces %(ext)s at write time — the real extension may differ
- * from the requested format during intermediate steps.
- *
- * @param {string} tmpBase  Full path without extension
- * @returns {Promise<string|null>}
- */
-async function findOutputFile(tmpBase) {
-  const dir = tmpdir();
-  const baseName = tmpBase.slice(dir.length).replace(/^[\\/]/, '');
-
-  try {
-    const files = await readdir(dir);
-    const match = files.find((f) => f.startsWith(baseName) && !f.endsWith('.part'));
-    return match ? join(dir, match) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Extract a human-readable name from a URL (last resort fallback).
- * @param {string} url
- * @returns {string}
- */
-function fallbackTitleFromUrl(url) {
-  try {
-    const u = new URL(url);
-    const segments = u.pathname.split('/').filter(Boolean);
-    return decodeURIComponent(segments[segments.length - 1] || u.hostname);
-  } catch {
-    return 'track';
-  }
 }

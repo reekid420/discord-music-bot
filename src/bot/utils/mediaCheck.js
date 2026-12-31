@@ -253,8 +253,9 @@ export function inputArgs(kind, isFile) {
  *
  * @param {MediaKind} kind
  * @param {StartedStream | import('node:fs/promises').FileHandle} source
+ * @param {{ silentVideo?: boolean }} [options]  `silentVideo` accepts video without sound
  */
-export async function scan(kind, source) {
+export async function scan(kind, source, { silentVideo = false } = {}) {
   const isFile = !('stream' in source);
   const child = spawn(
     ffprobePath(),
@@ -283,7 +284,7 @@ export async function scan(kind, source) {
   await Promise.all([ended, isFile ? null : feed(child.stdin, source, over.signal)]);
 
   if ((await ended) !== 0) throw new NotMediaError(`ffprobe: ${errors.trim() || 'gave up'}`);
-  return readScan(JSON.parse(output));
+  return readScan(JSON.parse(output), silentVideo);
 }
 
 /** Give ffprobe as much of a stream as it wants, and keep what it was given. */
@@ -302,7 +303,7 @@ async function feed(stdin, { stream, held }, over) {
   stdin.end();
 }
 
-function readScan({ streams = [], format = {} }) {
+function readScan({ streams = [], format = {} }, silentVideo) {
   if (streams.some((stream) => stream.codec_type === 'attachment')) {
     throw new NotMediaError('has other files inside');
   }
@@ -310,11 +311,11 @@ function readScan({ streams = [], format = {} }) {
     (stream) =>
       stream.codec_type === 'audio' && Number(stream.sample_rate) > 0 && stream.channels > 0
   );
-  if (!audio) throw new NotMediaError('has no sound');
-
   const video = streams.find(
     (stream) => stream.codec_type === 'video' && !stream.disposition?.attached_pic
   );
+  if (!audio && !(silentVideo && video)) throw new NotMediaError('has no sound');
+
   // Tag names are in capitals in some formats.
   const tags = Object.fromEntries(
     Object.entries(format.tags ?? {}).map(([name, value]) => [name.toLowerCase(), value])
@@ -333,15 +334,16 @@ function readScan({ streams = [], format = {} }) {
  * Verify a file on disk.
  *
  * @param {string} path
+ * @param {{ silentVideo?: boolean }} [options]
  */
-export async function checkFile(path) {
+export async function checkFile(path, options) {
   const file = await open(path, 'r');
   try {
     const head = Buffer.alloc(HEAD_BYTES);
     // Reading from a fixed position leaves the file at its start, where ffprobe begins.
     const { bytesRead } = await file.read(head, 0, HEAD_BYTES, 0);
     const kind = detectKind({ name: basename(path), head: head.subarray(0, bytesRead) });
-    return await scan(kind, file);
+    return await scan(kind, file, options);
   } finally {
     await file.close();
   }
