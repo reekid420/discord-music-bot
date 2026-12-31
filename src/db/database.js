@@ -96,6 +96,16 @@ export function updateGuildSettings(guildId, settings) {
 
 // ─── Playlists ───
 
+/** Selects playlists together with their number of tracks, in one query. */
+const PLAYLISTS_WITH_COUNT = `
+  SELECT p.*, (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlist_id = p.id) AS track_count
+  FROM playlists p`;
+
+/** True when saving failed because the owner already has a playlist with that name. */
+export function isPlaylistNameTaken(err) {
+  return err?.code === 'SQLITE_CONSTRAINT_UNIQUE';
+}
+
 export function createPlaylist(ownerId, name, guildId = null) {
   const result = getDb()
     .prepare('INSERT INTO playlists (owner_id, name, guild_id) VALUES (?, ?, ?)')
@@ -105,7 +115,7 @@ export function createPlaylist(ownerId, name, guildId = null) {
 
 export function getUserPlaylists(ownerId) {
   return getDb()
-    .prepare('SELECT * FROM playlists WHERE owner_id = ? ORDER BY created_at DESC')
+    .prepare(`${PLAYLISTS_WITH_COUNT} WHERE p.owner_id = ? ORDER BY p.created_at DESC`)
     .all(ownerId);
 }
 
@@ -161,30 +171,33 @@ export function getPlaylistById(id) {
 export function getPlaylistsForDJ(userId, guildId) {
   return getDb()
     .prepare(
-      `SELECT * FROM playlists WHERE guild_id = ? OR owner_id = ? OR is_public = 1
-       ORDER BY created_at DESC`
+      `${PLAYLISTS_WITH_COUNT} WHERE p.guild_id = ? OR p.owner_id = ? OR p.is_public = 1
+       ORDER BY p.created_at DESC`
     )
     .all(guildId, userId);
 }
 
 /** Every playlist from every server. For the dashboard only, never for a slash command. */
 export function getAllPlaylists() {
-  return getDb().prepare('SELECT * FROM playlists ORDER BY created_at DESC').all();
+  return getDb().prepare(`${PLAYLISTS_WITH_COUNT} ORDER BY p.created_at DESC`).all();
 }
 
 export function deletePlaylist(id) {
   getDb().prepare('DELETE FROM playlists WHERE id = ?').run(id);
 }
 
+/** Change the name, the visibility or both. If one fails, neither is changed. */
 export function updatePlaylist(id, updates) {
-  if (updates.name !== undefined) {
-    getDb().prepare('UPDATE playlists SET name = ? WHERE id = ?').run(updates.name, id);
-  }
-  if (updates.is_public !== undefined) {
-    getDb()
-      .prepare('UPDATE playlists SET is_public = ? WHERE id = ?')
-      .run(updates.is_public ? 1 : 0, id);
-  }
+  getDb().transaction(() => {
+    if (updates.is_public !== undefined) {
+      getDb()
+        .prepare('UPDATE playlists SET is_public = ? WHERE id = ?')
+        .run(updates.is_public ? 1 : 0, id);
+    }
+    if (updates.name !== undefined) {
+      getDb().prepare('UPDATE playlists SET name = ? WHERE id = ?').run(updates.name, id);
+    }
+  })();
   return getPlaylistById(id);
 }
 
@@ -217,8 +230,38 @@ export function addPlaylistTrack(playlistId, track) {
     );
 }
 
-export function removePlaylistTrack(trackId) {
-  getDb().prepare('DELETE FROM playlist_tracks WHERE id = ?').run(trackId);
+/**
+ * Add the tracks of a discord-player search result, leaving out links the playlist already has.
+ * If the database refuses one, none are added and the error is thrown.
+ * @param {number} playlistId
+ * @param {import('discord-player').Track[]} tracks
+ * @returns {{ added: number, skipped: number }}
+ */
+export function importPlaylistTracks(playlistId, tracks) {
+  return getDb().transaction(() => {
+    const known = new Set(getPlaylistTracks(playlistId).map((t) => t.url));
+    let added = 0;
+    for (const track of tracks) {
+      if (known.has(track.url)) continue;
+      addPlaylistTrack(playlistId, {
+        title: track.title,
+        url: track.url,
+        duration_ms: track.durationMS,
+        thumbnail: track.thumbnail,
+      });
+      known.add(track.url);
+      added++;
+    }
+    return { added, skipped: tracks.length - added };
+  })();
+}
+
+/** Remove a track from a playlist. Returns false when that playlist has no such track. */
+export function removePlaylistTrack(playlistId, trackId) {
+  const result = getDb()
+    .prepare('DELETE FROM playlist_tracks WHERE id = ? AND playlist_id = ?')
+    .run(trackId, playlistId);
+  return result.changes > 0;
 }
 
 // ─── Local Files ───

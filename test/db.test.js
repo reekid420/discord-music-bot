@@ -79,6 +79,13 @@ describe('playlists', () => {
     expect(getPublicPlaylistByName('Shared Name').id).toBe(found.id);
   });
 
+  it('changes neither field when the new name is taken', () => {
+    createPlaylist('u3', 'Taken', null);
+    const pl = createPlaylist('u3', 'Free', null);
+    expect(() => updatePlaylist(pl.id, { name: 'Taken', is_public: true })).toThrow();
+    expect(getPlaylistById(pl.id)).toMatchObject({ name: 'Free', is_public: 0 });
+  });
+
   it('orders playlist tracks sequentially', () => {
     const pl = createPlaylist('u2', 'Ordered', null);
     addPlaylistTrack(pl.id, { title: 'A', url: 'https://x/a' });
@@ -90,7 +97,8 @@ describe('playlists', () => {
     expect(tracks[1].duration_ms).toBe(1000);
     expect(tracks[0].duration_ms).toBeNull();
 
-    removePlaylistTrack(tracks[0].id);
+    expect(removePlaylistTrack(pl.id + 1, tracks[0].id)).toBe(false);
+    expect(removePlaylistTrack(pl.id, tracks[0].id)).toBe(true);
     expect(getPlaylistTracks(pl.id)).toHaveLength(2);
   });
 });

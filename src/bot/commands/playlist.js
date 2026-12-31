@@ -10,6 +10,7 @@ import {
   resolvePlaylistByName,
   getPlaylistTracks,
   addPlaylistTrack,
+  importPlaylistTracks,
   deletePlaylist,
   updatePlaylist,
   getGuildSettings,
@@ -73,6 +74,24 @@ export const data = new SlashCommandBuilder()
         opt.setName('name').setDescription('Playlist name').setRequired(true)
       )
   );
+
+const MAX_DESCRIPTION = 4096; // Discord's limit for an embed description
+
+/** Join as many whole lines as fit in an embed, then say how many are left out. */
+function fitLines(lines) {
+  const all = lines.join('\n');
+  if (all.length <= MAX_DESCRIPTION) return all;
+
+  let text = '';
+  for (const [i, line] of lines.entries()) {
+    const next = `${text}${line}\n`;
+    // The number only gets smaller, so this leaves enough room for the last line.
+    if (next.length + `and ${lines.length - i} more`.length > MAX_DESCRIPTION) {
+      return `${text}and ${lines.length - i} more`;
+    }
+    text = next;
+  }
+}
 
 export async function execute(interaction) {
   const sub = interaction.options.getSubcommand();
@@ -145,23 +164,11 @@ async function handleAdd(interaction) {
         if (!result || !result.tracks.length) {
           return interaction.followUp({ content: '❌ No tracks found in that YouTube playlist.' });
         }
-        let added = 0;
-        for (const track of result.tracks) {
-          try {
-            addPlaylistTrack(playlist.id, {
-              title: track.title,
-              url: track.url,
-              duration_ms: track.durationMS,
-              thumbnail: track.thumbnail,
-            });
-            added++;
-          } catch {
-            /* skip duplicates */
-          }
-        }
+        const { added, skipped } = importPlaylistTracks(playlist.id, result.tracks);
         const plName = result.playlist?.title || 'YouTube Playlist';
+        const note = skipped ? ` Skipped **${skipped}** already in it.` : '';
         return interaction.followUp(
-          `✅ Imported **${added}** tracks from **${plName}** into playlist **${name}**.`
+          `✅ Imported **${added}** tracks from **${plName}** into playlist **${name}**.${note}`
         );
       }
 
@@ -182,7 +189,10 @@ async function handleAdd(interaction) {
       });
       return interaction.followUp(`✅ Added **${track.title}** to playlist **${name}**.`);
     } catch (err) {
-      return interaction.followUp({ content: `❌ Failed: ${err.message}` });
+      console.error('[Playlist Add]', err);
+      return interaction.followUp({
+        content: '❌ Could not add that to the playlist. Please try again.',
+      });
     }
   }
 
@@ -282,17 +292,16 @@ async function handleList(interaction) {
     .setColor(0x7c3aed)
     .setTitle(isAdmin ? '📋 All Playlists' : '📋 Your Playlists')
     .setDescription(
-      playlists
-        .map((p, i) => {
-          const tracks = getPlaylistTracks(p.id);
+      fitLines(
+        playlists.map((p, i) => {
           const pub = p.is_public ? '🌐' : '🔒';
           const owner =
             p.owner_id === interaction.user.id
               ? ''
               : ` *(by ${p.owner_id === 'dashboard' ? 'web dashboard' : `<@${p.owner_id}>`})*`;
-          return `**${i + 1}.** ${pub} ${p.name}${owner} — ${tracks.length} tracks`;
+          return `**${i + 1}.** ${pub} ${truncate(p.name, 100)}${owner} — ${p.track_count} tracks`;
         })
-        .join('\n')
+      )
     )
     .setTimestamp();
 
@@ -316,11 +325,11 @@ async function handleView(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(0x7c3aed)
-    .setTitle(`📋 ${playlist.name}`)
+    .setTitle(`📋 ${truncate(playlist.name, 100)}`)
     .setDescription(
       tracks.length === 0
         ? 'This playlist is empty.'
-        : tracks.map((t, i) => `**${i + 1}.** ${truncate(t.title, 50)}`).join('\n')
+        : fitLines(tracks.map((t, i) => `**${i + 1}.** ${truncate(t.title, 50)}`))
     )
     .setFooter({ text: `${tracks.length} tracks | ${playlist.is_public ? 'Public' : 'Private'}` })
     .setTimestamp();
