@@ -4,14 +4,39 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 
 ## [Unreleased]
 
+## [Faster start, links and phone layout] - 2026-12-31
+
+This is the version on the production host.
+
+### Added
+
+- `/play` and the dashboard play links to audio and video files, and internet radio, from any website. The bot first checks that the file is what it says it is.
+- `/playlist add` accepts links to other sites than YouTube.
+
 ### Changed
 
+- Songs start sooner. Sound is ready about 6 to 7 seconds after `/play`, down from 10 to 19.
+- The next track is prepared while the current one plays.
+- Saved playlists and `/replay` load without looking up every track.
+- `/play`, `/playlist play` and `/replay` are refused when the bot is busy in another voice channel. If it is idle and alone, it moves to you.
+- `/replay` is refused while something is playing. Use `/stop` first.
+- `/extract` takes at most 15 minutes and sends video up to 720p. Each person can have one download at a time, and the bot runs two.
+- `/extract` uses the upload limit Discord gives, stops after 5 minutes and checks the file before sending it.
 - On phones, the dashboard has its views in a bar at the bottom, with the current track above it. Buttons are larger, and long names no longer push them off the screen.
 - The dashboard is called DJ Miyabi. It still had the bot's old name, Groove.
 
-## [Reliable playback and dashboard] - 2026-12-31
+### Fixed
 
-This is the version on the production host.
+- `/replay` continues close to where the music stopped, also after a restart.
+- `/stop` ends a playlist that is still loading.
+- `/play` no longer shows internal error text.
+- `/extract` left files behind after a failed download.
+- `/extract` works with the YouTube and TikTok cookie files.
+- Uploaded WAV files did not play on Node 26.
+- A song title can no longer ping anyone.
+- After too many wrong passwords, the dashboard says how long is really left.
+
+## [Reliable playback and dashboard] - 2026-12-31
 
 ### Added
 

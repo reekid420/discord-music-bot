@@ -10,6 +10,8 @@ If a track fails, the bot tries it once more. Then it skips it and says so in th
 
 Give it a link or some words. It joins your voice channel and starts, or adds to the queue.
 
+If the bot is busy in another voice channel, it refuses and tells you which one. If it is idle and alone there, it moves to you. `/playlist play` and `/replay` do the same.
+
 It accepts:
 
 - words, which search YouTube and then SoundCloud if YouTube finds nothing
@@ -17,8 +19,9 @@ It accepts:
 - SoundCloud links
 - Spotify track, album and playlist links; the audio comes from SoundCloud
 - TikTok videos, short links and sound pages; a sound page adds up to 3 videos
+- links to audio and video files and internet radio on any website; [architecture](architecture.md#files-from-other-websites) lists the formats
 
-It does not take a file. Use the dashboard's [upload page](dashboard.md#upload) for that.
+You cannot attach a file. Use the dashboard's [upload page](dashboard.md#upload) for that.
 
 ### /pause and /resume
 
@@ -62,16 +65,16 @@ Adds your vote.
 | `/loop` | `off`, `track` or `queue` |
 | `/shuffle` | Mixes the waiting tracks |
 | `/remove` | Removes the track at that position. 1 is the next track |
-| `/replay` | Loads the last queue, also after a restart. It adds to a queue that is already playing |
+| `/replay` | Loads the last queue, also after a restart. While something is playing it is refused, so use `/stop` first |
 
-`/replay` tries to continue the interrupted track where it stopped. The saved position is often old. [Saved queues](architecture.md#saved-queues) explains why.
+`/replay` continues the interrupted track close to where it stopped. [Saved queues](architecture.md#saved-queues) explains how.
 
 ## Playlists
 
 | Command | What it does | On which playlists |
 | --- | --- | --- |
 | `/playlist create <name>` | Makes an empty playlist. A name has at most 50 characters | |
-| `/playlist add <name> [query]` | Adds the current track, a search result or a whole YouTube playlist | Yours. DJs: also those made in this server |
+| `/playlist add <name> [query]` | Adds the current track, a link, a search result or a whole YouTube playlist | Yours. DJs: also those made in this server |
 | `/playlist play <name>` | Adds all its tracks to the queue | Yours, then public ones. DJs: also private ones made in this server |
 | `/playlist view <name>` | Shows its track titles | Yours, then public ones. DJs: also private ones made in this server |
 | `/playlist list` | Lists playlists with their number of tracks | Yours. DJs: also public ones and those made in this server |
@@ -89,7 +92,11 @@ Importing a YouTube playlist skips links that are already in yours. The reply sa
 Downloads a track and sends you the file in a private message. Without `url` it takes the current track.
 
 - Formats: `mp4` (default), `webm` and `mkv` for video; `mp3`, `aac`, `ogg`, `wav` and `flac` for audio.
-- The bot refuses files over 25 MB. Discord's own limit is [20 MiB by default](https://docs.discord.com/developers/reference#uploading-files), so a file between the two probably fails when it is sent.
+- At most 15 minutes long. Video is sent up to 720p. Livestreams are refused.
+- Discord tells the bot how large the file may be. A server can have a higher limit than a private message, so a file can still be refused when it is sent.
+- One download per person, and two in total. A download is stopped after 5 minutes.
+- The bot checks that the result is real audio or video before it sends it.
+- An uploaded file that is playing cannot be downloaded, because it has no link.
 - `mp3`, `aac` and `ogg` give the smallest files.
 - You must allow private messages from server members.
 - Spotify links do not work here. yt-dlp refuses them because of copy protection.

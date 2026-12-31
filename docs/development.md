@@ -1,6 +1,6 @@
 # Development
 
-Do the [setup](setup.md) first if you want to run the whole bot. The checks need no Discord account and no `.env`. They do need the Node, pnpm and Python versions listed there. The commands work in bash and fish.
+Do the [setup](setup.md) first if you want to run the whole bot. The checks need no Discord account and no `.env`. They do need the Node, pnpm, Python and ffmpeg listed there. The commands work in bash and fish.
 
 ## Commands
 
@@ -17,23 +17,28 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 
 ## What the tests cover
 
-`npm test` runs 325 tests that pass, and one that is expected to fail. That one describes a known bug: [`/replay` adds to a queue that is playing](known-issues.md#playback-and-commands). When the bug is fixed, Vitest reports the test as failing. Change `it.fails` to `it` then.
+`npm test` runs 511 tests: 475 in Vitest and 36 in plain Node.
 
 | Files in `test/` | Cover |
 | --- | --- |
 | `boot.test.mjs`, `imports.test.mjs` | Exit status when login or player setup fails; every command, event and route file loads in plain Node |
+| `deployCommands.test.mjs` | Registering commands, and its exit status |
 | `auth`, `loginLimiter`, `dashboardAccess`, `dashboardSocket` | Login, sessions, the login limit, and that every route and the live connection need a session |
-| `dashboardState`, `dashboardPage` | The player state, live updates, and the page's own logic without a browser |
+| `apiErrors` | Answers to a missing or unreadable body and to unknown addresses |
+| `dashboardState`, `dashboardPage`, `dashboardPlay` | The player state, live updates, the page's own logic without a browser, and searches from the dashboard |
 | `queueRoutes`, `playlists`, `uploads`, `settings` | These routes, plus `/playlist` and `/settings` |
 | `queueCommands` | `/remove` and `/shuffle`, and that `/pause`, `/resume`, `/loop` and `/volume` update the dashboard |
 | `playbackGuard`, `playerEvents`, `queueOptions` | Failed tracks, skips, voice timeouts, options for a new queue |
 | `autoLeave`, `events` | Leaving an empty channel, replies that Discord refuses |
-| `queueSnapshot` | Saved queues and `/replay` |
+| `queueSnapshot`, `savedTracks` | Saved queues, `/replay` and `/playlist play` |
+| `voiceClaim`, `play` | Requests from another voice channel, and what `/play` says after an error |
+| `speed` | Kept lookups, preparing the next track, joining early |
+| `webFile`, `webFilePlayer` | Files from other websites, with real files on a local server |
 | `extractors`, `streaming`, `ytdlp`, `ytdlpTimeout`, `extract` | YouTube, TikTok and `/extract`, with a fake yt-dlp |
 | `voteSkip`, `voteExpiry`, `permissions` | Votes and the DJ check |
 | `db`, `formatters`, `safeEmbedUrl`, `urlHelpers`, `searchFallback`, `lyrics` | The database and small helpers |
 
-Not covered: real playback, a real Discord connection, and the page in a browser. `/play`, `/skip`, `/voteskip`, `/stop`, `/queue`, `/nowplaying` and `/lyrics` are only loaded, not run. `src/web/routes/player.js` is only partly covered.
+Not covered: real playback, a real Discord connection, and the page in a browser. `/skip`, `/voteskip`, `/stop`, `/queue`, `/nowplaying` and `/lyrics` are only loaded, not run. `/play` and `src/web/routes/player.js` are only partly covered.
 
 ### Helpers for new tests
 
@@ -42,12 +47,14 @@ Not covered: real playback, a real Discord connection, and the page in a browser
 | `database.js` | `useTempDatabase()`: an own database for the test file |
 | `dashboard.js` | `useDashboard()`: the real dashboard on a free port, already signed in |
 | `fakes.js` | A fake client, server, member, queue, track and slash command |
+| `fakeYtdlp.js` | A program that stands in for yt-dlp |
+| `mediaServer.js` | Short audio files made with ffmpeg, and a local server for them |
 
 Call `useTempDatabase()` before `useDashboard()`. The fake queue behaves like the real one when a track is queued twice.
 
 ## Smoke test
 
-`npm test` does not load the player files in plain Node, and Vitest can miss a wrong import name. Run this in the repo folder after changing `src/bot/player/`:
+`npm test` does not load `src/bot/player/setup.js` in plain Node, and Vitest can miss a wrong import name. Run this in the repo folder after changing `src/bot/player/`:
 
 ```
 node --input-type=module -e 'await import("./src/bot/player/setup.js"); console.log("ok"); process.exit(0)'

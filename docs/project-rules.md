@@ -61,16 +61,19 @@ After a deploy that changes commands, look for `[Commands] Loaded: /<name>` in t
 
 - The project is ES modules with no build step. That includes the dashboard in `src/web/public/js/`.
 - A route file exports a function that takes the client and returns a router. Shared web code goes in `src/web/helpers.js`. Never import from `server.js`, which would make a cycle.
-- Turn tracks into plain objects with `serializeTrack` in `src/bot/utils/trackDto.js`. Do not build them by hand. `trackStart` in `src/bot/player/setup.js` still does.
+- Turn tracks into plain objects with `serializeTrack` in `src/bot/utils/trackDto.js`. Do not build them by hand.
 - Start a queue with `queueOptions` in `src/bot/utils/queueOptions.js`. It sets the volume and turns off the player's own leave timer.
 - Use `buildPlayerState` in `src/web/helpers.js` for the player state. The route and the live updates both send it.
 - Reach the database through the helpers in `src/db/database.js`. Add one if it is missing.
 - Put schema changes in `src/db/schema.sql`. It runs at every start, but it only creates what is missing. A new column on an existing table needs its own migration step.
-- Never show a raw `err.message` to a user. Log it instead. `src/bot/commands/play.js` still breaks this rule.
+- Never show a raw `err.message` to a user. Log it instead.
 - The dashboard password comes only from `DASHBOARD_PASSWORD`, and the bot refuses to start without it. New endpoints go behind `authMiddleware`. The Socket.io handshake checks the session too. Keep both.
 - For a private reply, use `flags: MessageFlags.Ephemeral`. `ephemeral: true` is deprecated.
 - In the dashboard, send every request through `request()` in `src/web/public/js/api.js`, so a failure is shown. The upload is the exception, because it reports progress.
 - To remove or move one track, change `queue.tracks.store`. The player's own functions act on the first copy when a track is queued twice.
+- Before adding music from a slash command, call `claimVoiceChannel` in `src/bot/utils/voiceClaim.js`. It refuses a request from another voice channel.
+- Queue saved tracks with `queueSavedTracks` in `src/bot/player/savedTracks.js`. It avoids a lookup per track.
+- Give ffmpeg the checked data of a file from another website, never its address. `src/bot/utils/webFile.js` opens and checks a link.
 - Build paths with `path.join()` or `path.resolve()`.
 
 ## Traps

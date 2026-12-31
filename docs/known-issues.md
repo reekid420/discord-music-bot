@@ -1,19 +1,18 @@
 # Known issues
 
-Updated December 31, 2026, for commit `f3d2cf8`. Remove an entry in the same change that fixes it.
+Updated December 31, 2026, for commit `d2f2196`. Remove an entry in the same change that fixes it.
 
 "Seen" means it happened on the live bot or in a local test. "From the code" means someone read it there and nobody has reproduced it.
 
 ## Playback and commands
 
 - **`/play` sometimes answers Discord too late.** Seen on December 19, 2026. Discord gives a command 3 seconds. The person then sees "The application did not respond". Why it was late is not known. It no longer stops the bot.
-- **`/replay` adds to a queue that is playing.** Seen in a test, which is marked as expected to fail. Restored tracks also have no requester, so only a DJ can remove them.
-- **`/replay` often starts the track too early.** From the code. The position is only saved when a track starts, is added or is skipped. Removing, shuffling and moving do not save the queue at all.
-- **`/play` does not check which channel you are in.** From the code. If the bot plays in another channel, your track joins that queue.
-- **`/play` can show raw error text.** From the code, in `src/bot/commands/play.js`.
+- **Tracks restored by `/replay` have no requester.** From the code. Only a DJ can remove them.
+- **A refused link gets an unclear answer.** From the code. `/play` says "Something went wrong with that song", also when the link is not a real audio or video file. A clearer answer is being built.
+- **yt-dlp can keep running after a TikTok is skipped.** From the code. A fix is being built, together with one for TikTok playback on Node 26.
+- **Opening YouTube's HLS audio has no time limit.** From the code. A track can hang there. A limit is being built.
+- **`/playlist add` takes only the first track of a SoundCloud, Spotify or Apple Music playlist or album.** From the code. YouTube playlists are added completely.
 - **A failed track is not reported in Discord when the queue was started from the dashboard.** From the code. That queue has no text channel, and it stays that way when someone uses `/play` later. The log has the failure.
-- **`/extract` allows 25 MB, but Discord's default limit is [20 MiB](https://docs.discord.com/developers/reference#uploading-files).** From the code. Files in between probably fail when sent.
-- **`/extract` does not use the cookie files and has no time limit.** From the code. YouTube limits and age-restricted TikToks can fail there while `/play` works. A failed download can also leave files in the temporary folder.
 
 ## Tools
 
@@ -23,7 +22,7 @@ Updated December 31, 2026, for commit `f3d2cf8`. Remove an entry in the same cha
 
 ## Not tested
 
-- No automated test plays audio, connects to Discord or opens the page in a browser. [Development](development.md#what-the-tests-cover) lists the commands that no test runs.
+- No automated test plays music in a real voice channel, connects to Discord or opens the page in a browser. [Development](development.md#what-the-tests-cover) lists the commands that no test runs.
 - The PM2 setup has not been checked. The production host uses systemd.
 - [Going back to an older version](deployment.md#go-back-to-an-older-version) has not been tried.
 - The bot has no load test. Two servers use it.
@@ -32,6 +31,8 @@ Updated December 31, 2026, for commit `f3d2cf8`. Remove an entry in the same cha
 
 - One password for the whole dashboard, with the same rights for everyone.
 - The dashboard's playlists and uploads are shared by all servers.
+- Files from other websites can be at most 1 GB. Some must be saved before they play, and those can be at most 200 MB. [Architecture](architecture.md#files-from-other-websites) lists the formats.
+- `/extract` stops at 15 minutes of music or video, 720p, and the size Discord allows.
 - YouTube returns nothing for some explicit searches, even with cookies. `/play` tries SoundCloud then.
 - Spotify and Apple Music links play a matching SoundCloud track, which can be a different version.
 - A YouTube playlist stops at 100 tracks.

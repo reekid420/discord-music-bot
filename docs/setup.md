@@ -22,7 +22,7 @@ The commands work in bash and fish.
 
 - Node.js 22.18 or newer
 - pnpm 11 or newer
-- ffmpeg from your Linux distribution, on `PATH`
+- ffmpeg from your Linux distribution, on `PATH`. The package must include `ffprobe`
 - Python 3.11 or newer as `python3`, which yt-dlp needs. Without it the package install stops
 
 Then:
@@ -55,7 +55,7 @@ node src/bot/deploy-commands.js
 - Without `GUILD_ID`, it registers the commands in every server the bot is in. Run it again after inviting the bot to a new server.
 - With `GUILD_ID`, it registers them in that server only.
 
-Either way they should show up right away. Read the output, because the script exits normally even when registering failed.
+Either way they should show up right away. If registering fails, the script says so and exits with status 1.
 
 ## 6. Start it
 

@@ -72,7 +72,7 @@ Queues are saved. People can bring theirs back with `/replay`.
 node src/bot/deploy-commands.js
 ```
 
-Run this after adding or changing a command, and after the bot joins a new server. It changes what people see in Discord, so ask the owner first. If `GUILD_ID` is set in `.env`, only that server is updated. Read the output for errors, because the script exits normally either way.
+Run this after adding or changing a command, and after the bot joins a new server. It changes what people see in Discord, so ask the owner first. If `GUILD_ID` is set in `.env`, only that server is updated. If one server fails, the others are still tried and the script exits with status 1.
 
 ## Go back to an older version
 

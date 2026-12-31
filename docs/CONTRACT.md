@@ -26,7 +26,16 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Options for a new queue | `src/bot/utils/queueOptions.js` |
 | YouTube | `src/bot/player/YoutubeDlpExtractor.js` |
 | TikTok | `src/bot/player/TikTokExtractor.js` |
-| Running yt-dlp, and its time limits | `src/bot/utils/ytdlp.js` |
+| Uploads and files from other websites | `src/bot/player/WebFileExtractor.js` |
+| Opening a link to a file | `src/bot/utils/webFile.js` |
+| Checking that a file is audio or video | `src/bot/utils/mediaCheck.js` |
+| Preparing the next track | `src/bot/player/prefetch.js` |
+| Kept lookups | `src/bot/player/ExpiringCache.js` |
+| Saving and restoring tracks without a lookup | `src/bot/player/savedTracks.js` |
+| Joining voice during a lookup | `src/bot/utils/earlyJoin.js` |
+| Requests from another voice channel | `src/bot/utils/voiceClaim.js` |
+| Downloads for `/extract`, and their limits | `src/bot/utils/extractMedia.js` |
+| Running yt-dlp for playback, and its time limits | `src/bot/utils/ytdlp.js` |
 | Track object | `src/bot/utils/trackDto.js` |
 | DJ and voice channel checks | `src/bot/utils/permissions.js` |
 | Vote skip | `src/bot/utils/voteSkip.js` |
@@ -219,7 +228,7 @@ One SQLite file in WAL mode. [`src/db/schema.sql`](../src/db/schema.sql) has the
 | `playlist_tracks` | `id`, `playlist_id`, `title`, `url`, `duration_ms`, `thumbnail`, `track_order`, `added_at` | Deleted with the playlist. The same track can be in it twice |
 | `local_files` | `id`, `filename`, `filepath`, `title`, `duration_ms`, `uploaded_at` | `filepath` is an absolute path |
 | `sessions` | `token`, `created_at`, `expires_at` | Dashboard sign-ins. Never print these rows |
-| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume}`, with `position` in ms |
+| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume}`, with `position` in ms. A track is `{url, title, author, thumbnail, durationMs}`. Older rows have only `url` and `title` |
 
 ## Environment variables
 
@@ -237,7 +246,7 @@ They come from `.env`. [`.env.example`](../.env.example) is the template.
 | `UPLOADS_DIR` | `./uploads` | Uploaded audio |
 | `YOUTUBE_COOKIES_FILE` | none | Netscape cookie file for YouTube |
 | `TIKTOK_COOKIES_FILE` | none | Netscape cookie file for age-restricted TikToks |
-| `FFMPEG_BIN` | `ffmpeg` | ffmpeg for `/extract`. The systemd unit sets it. [Architecture](architecture.md#ffmpeg) explains playback |
+| `FFMPEG_BIN` | `ffmpeg` | ffmpeg for `/extract` and for files from other websites. `ffprobe` must be next to it. The systemd unit sets it. [Architecture](architecture.md#ffmpeg) explains playback |
 
 The bot exits with status 1 when a required one is missing.
 
@@ -248,12 +257,14 @@ The bot exits with status 1 when a required one is missing.
 | Who | Commands |
 | --- | --- |
 | Anyone | `/nowplaying`, `/queue [page]`, `/lyrics [query]`, `/extract [url] [format]`, `/playlist` except `play` |
-| Anyone in a voice channel | `/play <query>`, `/playlist play <name>` |
-| In the bot's voice channel | `/pause`, `/resume`, `/voteskip`, `/skip`, `/replay`, `/remove <position>` |
+| Anyone in a voice channel | `/play <query>`, `/playlist play <name>`, `/replay` |
+| In the bot's voice channel | `/pause`, `/resume`, `/voteskip`, `/skip`, `/remove <position>` |
 | DJ in the bot's voice channel | `/stop`, `/volume <1-100>`, `/loop <off\|track\|queue>`, `/shuffle` |
 | Administrator | `/settings <key> <value>` |
 
 - When the bot is in no channel, any voice channel counts as the bot's channel.
+- `/play`, `/playlist play` and `/replay` are refused when the bot is in another voice channel, unless it is idle and alone there. Then it moves.
+- `/replay` is also refused while something is playing.
 - A DJ has Administrator, Manage Channels, or the role set with `/settings dj_role`.
 - `/skip` from someone who is not a DJ counts as a vote.
 - `/remove` works on your own tracks. A DJ can remove any track.

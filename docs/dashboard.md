@@ -36,7 +36,7 @@ Shows position, title, artist, length and who asked for it. You can remove a tra
 
 Each card shows the name, the number of tracks and whether it is public. Open one to:
 
-- add a song by name or link
+- add a song by name or link, also a link to an audio or video file
 - import a YouTube playlist; links already in it are skipped
 - remove tracks
 - play all of it

@@ -44,8 +44,9 @@ The dashboard is up before the login finishes. Until then the server list answer
 | --- | --- |
 | Discord | `discord.js` 14 |
 | Playback and queues | `discord-player` 7 |
-| SoundCloud, Spotify, Apple Music, Vimeo, ReverbNation, files | `@discord-player/extractor` |
-| YouTube and TikTok | our own extractors on `src/bot/utils/ytdlp.js`, the only file that starts yt-dlp (through `youtube-dl-exec`) |
+| SoundCloud, Spotify, Apple Music, Vimeo, ReverbNation | `@discord-player/extractor` |
+| Uploads, and files from other websites | our own `WebFileExtractor`, with `ffprobe` and `ffmpeg` |
+| YouTube and TikTok | our own extractors on `src/bot/utils/ytdlp.js`, which starts yt-dlp through `youtube-dl-exec`. `/extract` starts it in `src/bot/utils/extractMedia.js` |
 | Web server and live updates | `express` 5, `socket.io` 4 |
 | Uploads | `multer`, and `mediaplex` to check the audio |
 | Database | `better-sqlite3` |
@@ -55,27 +56,52 @@ The dashboard is up before the login finishes. Until then the server list answer
 
 ## Where tracks come from
 
-The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it.
+The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it. `WebFileExtractor` has the lowest priority, so it is always tried last.
 
-1. The defaults from `@discord-player/extractor`
-2. `TikTokExtractor`
-3. `YoutubeDlpExtractor`
+1. The defaults from `@discord-player/extractor`, without its extractor for files
+2. `WebFileExtractor`
+3. `TikTokExtractor`
+4. `YoutubeDlpExtractor`
 
 To change the order, change the `loadMulti` and `register` calls there.
 
 - **Plain text** goes to YouTube search. This keeps YouTube's automatic mixes out of the queue. If YouTube finds nothing, `/play` tries SoundCloud once and says so.
-- **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. A video with an ad gets an address that YouTube refuses at first, so the bot waits until it works, for at most 15 seconds.
+- **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. For a video with an ad, YouTube refuses the normal address for some seconds. If that wait is over a second, the bot uses YouTube's HLS audio, which works at once. If there is none, it waits for at most 15 seconds.
 - **TikTok** handles videos, short links and sound pages. For a sound page it reads TikTok's public embed page, checks up to 5 videos and queues up to 3.
 - **Spotify and Apple Music** links only provide the title and artist. The audio comes from a matching SoundCloud track, because that is the only extractor here that can stand in for another. The match can be a different version of the song.
 
 `discord-player-youtubei` was removed in August 2026 because its streams failed silently.
+
+## Files from other websites
+
+A link that no site's own extractor takes goes to `src/bot/player/WebFileExtractor.js`. It opens the link itself and follows up to 5 redirects. Then it checks the file:
+
+1. The file extension, the content type and the first bytes must agree.
+2. `ffprobe` reads the start and must find sound.
+
+Only then does ffmpeg get the data. It never gets the address. The file is checked again when it starts to play, because the site can answer differently.
+
+- Formats: MP3, AAC, M4A, MP4, MOV, Ogg, Opus, FLAC, WAV, WebM and MKV. A web page or a text playlist is refused.
+- Internet radio in these formats works too.
+- The limit is 1 GB. Some MP4 files can only be read as a whole. Those are saved first, up to 200 MB and 60 seconds.
+- If the connection breaks, the bot tries again and goes on from the same place, if the site allows it.
+
+The checks are in `src/bot/utils/mediaCheck.js` and `src/bot/utils/webFile.js`. `/extract` uses them for its finished file.
+
+## Starting quickly
+
+- `/play` joins the voice channel while the song is still being looked up. If the lookup fails, it leaves again.
+- A search for words gets the best match and its stream address in one yt-dlp run.
+- A YouTube or TikTok lookup is kept for an hour. A YouTube stream address is kept until 10 minutes before it expires. Both are only in memory.
+- While a track plays, the bot gets the address of the next YouTube track, in `src/bot/player/prefetch.js`.
+- Saved playlists and `/replay` build YouTube, SoundCloud and TikTok tracks from stored details, in `src/bot/player/savedTracks.js`. Other tracks, and tracks without a stored length, are looked up.
 
 ## When a track fails
 
 `src/bot/player/playbackGuard.js` watches for tracks that end without playing. The player reports those as finished.
 
 - A track counts as failed after less than 5 seconds of sound, or less than half of a shorter track.
-- It gets one more try. After that the bot skips it and says so in the text channel.
+- It gets one more try, with a new stream address. After that the bot skips it and says so in the text channel.
 - A track with no stream at all is skipped and reported at once.
 - A failed track is not repeated by loop mode.
 
@@ -89,29 +115,30 @@ If the voice connection is not ready within 20 seconds, the bot says so and drop
 | --- | --- |
 | Search, one video, stream address, TikTok lookup | 30 seconds |
 | YouTube playlist | 90 seconds |
-| TikTok stream | Ends when the player closes it |
-| `/extract` | None |
+| TikTok stream | None |
+| `/extract` | 5 minutes for the whole download |
 
 At the limit the process is killed.
 
 ## ffmpeg
 
-Playback and `/extract` find ffmpeg in different ways:
+The parts find ffmpeg in different ways:
 
 | Use | Which ffmpeg |
 | --- | --- |
 | Playback | `discord-player` runs `ffmpeg` from `PATH`. If there is none, it looks for `avconv` and for npm packages that are not installed here |
-| `/extract` | `FFMPEG_BIN`, or `ffmpeg` from `PATH` when it is not set |
+| `/extract` and files from other websites | `FFMPEG_BIN`, or `ffmpeg` from `PATH` when it is not set |
+| Checking files | `ffprobe` next to `FFMPEG_BIN`, or from `PATH` when it is not set |
 
-Install the distribution's ffmpeg and both work. The systemd unit also sets `FFMPEG_BIN`.
+Install the distribution's ffmpeg and all of them work. The systemd unit also sets `FFMPEG_BIN`.
 
 The order was read from `@discord-player/ffmpeg` 7.2.0. The [August 2026 notes](debugging-2026-08.md) describe an earlier version that tried the faulty `ffmpeg-static` package first. That package is no longer installed.
 
 ## Saved queues
 
-The queue is saved to SQLite when a track starts, is added or is skipped. `/replay` loads it again. A queue that plays to its end is deleted, unless its last track failed. `/stop` and a restart keep it.
+The queue is saved to SQLite when a track starts, is added or is skipped, every 15 seconds while there is a current track, and when the bot shuts down normally. `/replay` loads it again. A queue that plays to its end is deleted, unless its last track failed. `/stop` and a restart keep it.
 
-The position in the track is only saved at those same moments. A long track therefore usually starts from the beginning or from the last time something was added.
+After a normal restart, `/replay` goes on where the music stopped. After `/stop` or a crash, the position can be up to 15 seconds old. A track stopped in its first 5 seconds starts from the beginning.
 
 ## Leaving an empty channel
 
