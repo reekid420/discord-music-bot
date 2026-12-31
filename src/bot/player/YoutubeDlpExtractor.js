@@ -320,6 +320,17 @@ export class YoutubeDlpExtractor extends BaseExtractor {
     return pending;
   }
 
+  /** Which address a video was last played from, if it is still known. */
+  addressKind(pageUrl) {
+    const address = this.#addresses.get(pageUrl);
+    return address ? (address.usedHls ? 'HLS' : 'normal') : null;
+  }
+
+  /** Wait until the normal address of a video can be used. */
+  async waitForNormalAddress(pageUrl) {
+    await waitUntilAvailable(this.#addresses.get(pageUrl)?.availableAt);
+  }
+
   /** Drop the address that did not work. If it was the HLS one, the normal one remains. */
   forgetAddress(pageUrl) {
     const address = this.#addresses.get(pageUrl);

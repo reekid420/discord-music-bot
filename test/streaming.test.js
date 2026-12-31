@@ -140,6 +140,25 @@ describe('YouTube HLS address', () => {
     expect(ytdlp).toHaveBeenCalledTimes(2);
   });
 
+  it('tells which kind of address was used, and when the normal one is ready', async () => {
+    expect(extractor.addressKind(url)).toBeNull();
+    lookup({ wait: 30 });
+    await open(); // takes 20 seconds
+    expect(extractor.addressKind(url)).toBe('HLS');
+
+    const ready = vi.fn();
+    extractor.waitForNormalAddress(url).then(ready);
+    await vi.advanceTimersByTimeAsync(10_499);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(extractor.addressKind(url)).toBe('HLS');
+
+    extractor.forgetAddress(url);
+    await open();
+    expect(extractor.addressKind(url)).toBe('normal');
+  });
+
   it.each([
     ['the original language', 'en', '234-1'],
     ['no guess when the language is unknown', undefined, null],

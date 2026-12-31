@@ -26,7 +26,7 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 | `dashboardState`, `dashboardPage` | The player state, live updates, and the page's own logic without a browser |
 | `queueRoutes`, `playlists`, `uploads`, `settings` | These routes, plus `/playlist` and `/settings` |
 | `queueCommands` | `/remove` and `/shuffle`, and that `/pause`, `/resume`, `/loop` and `/volume` update the dashboard |
-| `playbackGuard`, `playerEvents`, `queueOptions` | Failed tracks, skips, voice timeouts, options for a new queue |
+| `playbackGuard`, `hlsTimeout`, `playerEvents`, `queueOptions` | Failed tracks, the time limit on HLS, skips, voice timeouts, options for a new queue |
 | `autoLeave`, `events` | Leaving an empty channel, replies that Discord refuses |
 | `queueSnapshot` | Saved queues and `/replay` |
 | `extractors`, `streaming`, `ytdlp`, `ytdlpTimeout`, `extract` | YouTube, TikTok and `/extract`, with a fake yt-dlp |

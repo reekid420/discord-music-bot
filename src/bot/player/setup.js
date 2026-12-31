@@ -12,6 +12,7 @@ import {
 import { serializeTrack } from '../utils/trackDto.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
+import { createHlsTimeout } from './hlsTimeout.js';
 import { createPrefetcher } from './prefetch.js';
 import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
 
@@ -59,11 +60,19 @@ export async function setupPlayer(client) {
   const guard = createPlaybackGuard({
     // The address may be the cause, so the next attempt gets a fresh one
     onFailure: (track) => youtube?.forgetAddress(track.url),
+    addressKind: (track) => youtube?.addressKind(track.url),
   });
   const prefetchNext = createPrefetcher(async (url) => {
     if (await youtube?.validate(url)) await youtube.loadAddress(url);
   });
 
+  if (youtube) {
+    const watchHls = createHlsTimeout(youtube);
+    player.events.on('willPlayTrack', (queue, track, config, done) => {
+      watchHls(queue, track, config.playerConfig);
+      done(); // discord-player waits for this
+    });
+  }
   player.events.on('playerTrigger', (queue) => guard.onTrigger(queue));
   player.events.on('playerFinish', (queue, track) => guard.onFinish(queue, track));
 
