@@ -24,6 +24,8 @@ initDatabase(dbPath);
 
 // ─── Create Discord client ───
 const client = new Client({
+  // Titles come from strangers, so nothing in a message may ping anyone.
+  allowedMentions: { parse: [] },
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildVoiceStates,
