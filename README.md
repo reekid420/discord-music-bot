@@ -1,39 +1,53 @@
-# 🎵 DJ Miyabi — Discord Music Bot
+# DJ Miyabi
 
-A self-hosted Discord music bot with a real-time web dashboard. Supports YouTube, SoundCloud, Spotify (bridged), TikTok, and local file uploads.
+A Discord music bot you host yourself, with a web dashboard. It plays YouTube, SoundCloud, TikTok and uploaded files. Spotify links work too, with the audio taken from SoundCloud.
 
-## Quick Start
+## What it does
 
-```bash
-pnpm install
-cp .env.example .env   # fill in DISCORD_TOKEN, CLIENT_ID, DASHBOARD_PASSWORD
-node src/bot/deploy-commands.js
-pnpm run dev
+- 17 slash commands for playback, voting, playlists, lyrics and downloads
+- A dashboard with the queue, player controls, playlists, uploads and settings
+- A DJ role, and vote skipping for everyone else
+- Queues that can be loaded again after a restart
+
+To run your own, follow [setup](docs/setup.md).
+
+## How it works
+
+The bot and the dashboard are one Node.js process with one SQLite file. `discord-player` plays the music, and yt-dlp finds the YouTube and TikTok streams. When something changes, the bot tells the open dashboards over Socket.io. There is no build step.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/bot/` | Start, slash commands, events, player and helpers |
+| `src/web/` | Web server, routes and the dashboard page |
+| `src/db/` | Tables and all database access |
+| `test/` | Tests |
+| `docs/` | Documents |
+| `data/`, `uploads/`, `logs/` | Made while running. Not in git |
+
+## Checks
+
+```
+pnpm install --frozen-lockfile
+npm run lint
+npm test
 ```
 
-Dashboard: `http://localhost:3000`
+## Documents
 
-## Key Features
-
-- **Multi-source playback** — YouTube (yt-dlp), SoundCloud, Spotify bridge, TikTok (videos, short links, and `/music/` sound pages), uploaded files
-- **15 slash commands** — play, skip, queue, vote-skip, playlists, extract, and more
-- **DJ role system** — configurable per-guild role restricts sensitive commands
-- **Smart vote-skip** — 51% democratic threshold with full edge case handling
-- **Web dashboard** — live queue, controls, playlist management, and file uploads via browser
-- **SQLite database** — zero-config, auto-migrates on startup
-- **PM2 + systemd ready** — for Debian/Linux production deployment
-
-## Documentation
-
-| Guide                                        | Description                                                     |
-| -------------------------------------------- | --------------------------------------------------------------- |
-| [docs/SETUP.md](docs/SETUP.md)               | Creating your Discord bot, getting tokens, installing on Debian |
-| [docs/COMMANDS.md](docs/COMMANDS.md)         | All slash commands, permissions, and usage examples             |
-| [docs/DASHBOARD.md](docs/DASHBOARD.md)       | Web dashboard views, API reference, Socket.io events            |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Project structure, tech stack, database schema, developer notes |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)     | PM2, systemd, server requirements, troubleshooting              |
-| [docs/CHANGELOG-2026-08.md](docs/CHANGELOG-2026-08.md) | Aug 2026 fixes: ffmpeg segfault, TikTok sound pages, log rotation |
-
-## Tech Stack
-
-`discord.js` v14 · `discord-player` v7 · `better-sqlite3` · `express` · `socket.io` · `Node.js 22`
+| Document | Contents |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Entry point for AI agents |
+| [Handoff](docs/HANDOFF.md) | Where things stand and what comes next |
+| [Project rules](docs/project-rules.md) | Approvals, checks, code conventions and traps |
+| [Contract](docs/CONTRACT.md) | Routes, events, tables, settings and permissions |
+| [Architecture](docs/architecture.md) | How the parts fit together |
+| [Commands](docs/commands.md) | What each slash command does |
+| [Dashboard](docs/dashboard.md) | What the web page does |
+| [Setup](docs/setup.md) | First start |
+| [Development](docs/development.md) | Checks, tests and worktrees |
+| [Deployment](docs/deployment.md) | Running, updating and fixing the live bot |
+| [Known issues](docs/known-issues.md) | Bugs, untested parts and limits |
+| [Changelog](CHANGELOG.md) | What changed and when |
+| [Debugging history](docs/debugging-2026-08.md) | How the August 2026 outages were solved |
