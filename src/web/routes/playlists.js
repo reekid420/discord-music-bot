@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { QueryType } from 'discord-player';
+import { importSearchResult } from '../../bot/player/importPlaylist.js';
 import { queueSavedTracks } from '../../bot/player/savedTracks.js';
 import { resolveVoiceChannel, queueNodeDefaults } from '../helpers.js';
 import {
@@ -10,7 +11,6 @@ import {
   updatePlaylist,
   deletePlaylist,
   addPlaylistTrack,
-  importPlaylistTracks,
   isPlaylistNameTaken,
   removePlaylistTrack,
 } from '../../db/database.js';
@@ -146,7 +146,7 @@ export function playlistRoutes(client) {
     }
   });
 
-  // POST /api/playlists/:id/import — bulk-import tracks from a YouTube playlist URL
+  // POST /api/playlists/:id/import — import the tracks of a playlist or album link
   // Body: { url: string }. Links that are already in the playlist are skipped.
   router.post('/:id/import', async (req, res) => {
     const { url } = req.body ?? {};
@@ -161,12 +161,9 @@ export function playlistRoutes(client) {
         return res.status(400).json({ error: 'No tracks found at that URL' });
       }
 
-      const { added, skipped } = importPlaylistTracks(playlist.id, result.tracks);
       res.json({
         success: true,
-        added,
-        skipped,
-        total: result.tracks.length,
+        ...importSearchResult(playlist.id, result),
         playlistTitle: result.playlist?.title || null,
       });
     } catch (err) {

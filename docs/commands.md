@@ -74,7 +74,7 @@ Adds your vote.
 | Command | What it does | On which playlists |
 | --- | --- | --- |
 | `/playlist create <name>` | Makes an empty playlist. A name has at most 50 characters | |
-| `/playlist add <name> [query]` | Adds the current track, a link, a search result or a whole YouTube playlist | Yours. DJs: also those made in this server |
+| `/playlist add <name> [query]` | Adds the current track, a link, a search result, or a whole YouTube, SoundCloud or Spotify playlist or album, up to 200 tracks | Yours. DJs: also those made in this server |
 | `/playlist play <name>` | Adds all its tracks to the queue | Yours, then public ones. DJs: also private ones made in this server |
 | `/playlist view <name>` | Shows its track titles | Yours, then public ones. DJs: also private ones made in this server |
 | `/playlist list` | Lists playlists with their number of tracks | Yours. DJs: also public ones and those made in this server |

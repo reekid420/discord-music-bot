@@ -57,6 +57,7 @@ export async function execute(interaction) {
       snapshot.volume || 80
     ),
     saved,
+    requestedBy: interaction.user,
     startAt: interrupted ? Math.floor(snapshot.position) : 0,
   });
 

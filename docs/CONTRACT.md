@@ -145,9 +145,9 @@ Positions start at 1, and 1 is the next track. A position must be a whole number
 | `POST /api/playlists/:id/tracks` | `{title, url, duration_ms?, thumbnail?}` | `{success, trackCount}` | 400 field missing, 404 |
 | `DELETE /api/playlists/:id/tracks/:trackId` | | `{success}` | 404 no such track in this playlist |
 | `POST /api/playlists/:id/play` | `{guild}` | `{success, added, total}` | 400 no guild, empty playlist or no voice channel, 404 unknown playlist or guild, 500 |
-| `POST /api/playlists/:id/import` | `{url}` | `{success, added, skipped, total, playlistTitle}` | 400 no url or no tracks found, 404, 500 |
+| `POST /api/playlists/:id/import` | `{url}` | `{success, added, skipped, total, cut, playlistTitle}` | 400 no url or no tracks found, 404, 500 |
 
-`import` skips links that are already in the playlist. If the database refuses one track, none are added. Names are saved without spaces around them.
+`import` takes the first 200 tracks of a playlist or album, or the best match of any other link. `total` is how many were found and `cut` how many were left out because of the limit. It skips links that are already in the playlist. If the database refuses one track, none are added. Names are saved without spaces around them.
 
 The dashboard sends `dashboard` as `ownerId` and makes its playlists public, so slash commands can find them.
 
