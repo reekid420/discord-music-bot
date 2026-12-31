@@ -1,22 +1,53 @@
-import { state, $, formatMs } from './state.js';
+import { state, $, formatMs, positionAfter, canSeek, fractionAlong } from './state.js';
+import { request, showError } from './api.js';
+import { renderQueueFromState } from './queueView.js';
 
 /**
  * Now-playing view: scrubber, progress ticker and transport controls.
  */
 
+/** Replace the player state with one from the server, and draw it. */
+export function applyPlayerState(playerState) {
+  setPlayerState(playerState);
+  applyQueue(playerState.queue);
+}
+
+/** Draw a queue the server sent. */
+export function applyQueue(tracks) {
+  state.queueRevision += 1;
+  renderQueueFromState(tracks);
+}
+
+/** Change what the page knows about the player, and draw it. */
+export function setPlayerState(playerState) {
+  const sameTrack = playerState.currentTrack?.url === state.playerState.currentTrack?.url;
+  state.playerState = playerState;
+  state.playerRevision += 1;
+  if (!sameTrack || !canSeek(playerState)) cancelDrag();
+  renderNowPlaying();
+}
+
 export async function fetchPlayerState() {
-  if (!state.currentGuildId) return;
+  const guildId = state.currentGuildId;
+  if (!guildId) return;
+  const { playerRevision, queueRevision } = state;
   try {
-    const res = await fetch(`/api/player?guild=${state.currentGuildId}`);
-    state.playerState = await res.json();
-    renderNowPlaying();
+    const answer = await request(`/api/player?guild=${guildId}`);
+    // Drop an answer for another server, or one overtaken by something newer
+    if (guildId !== state.currentGuildId) return;
+    if (playerRevision === state.playerRevision) setPlayerState(answer);
+    if (queueRevision === state.queueRevision) applyQueue(answer.queue);
   } catch (err) {
     console.error('Failed to fetch player state:', err);
   }
 }
 
+const scrubber = $('#np-scrubber');
+const LOOP_LABELS = { 0: '➡️', 1: '🔂', 2: '🔁' };
+
 export function renderNowPlaying() {
-  const { active, currentTrack, progress, volume, paused, repeatMode } = state.playerState;
+  const { active, currentTrack, isLive, progress, volume, repeatMode } = state.playerState;
+  scrubber.setAttribute('aria-disabled', String(!canSeek(state.playerState)));
 
   if (!active || !currentTrack) {
     $('#np-title').textContent = 'Nothing Playing';
@@ -47,22 +78,16 @@ export function renderNowPlaying() {
     $('#np-placeholder').classList.remove('hidden');
   }
 
-  if (progress) {
-    const pct = progress.total > 0 ? (progress.current / progress.total) * 100 : 0;
-    setScrubberPct(pct);
-    $('#np-current-time').textContent = progress.currentLabel || '0:00';
-    $('#np-total-time').textContent = progress.totalLabel || '0:00';
-    startProgressTracking(progress.current, progress.total, paused);
-  }
+  $('#np-total-time').textContent = isLive ? 'Live' : progress?.totalLabel || '0:00';
+  startProgressTracking();
 
-  $('#ctrl-playpause').textContent = paused ? '▶' : '⏸';
+  $('#ctrl-playpause').textContent = state.playerState.paused ? '▶' : '⏸';
   if (volume !== undefined) {
     $('#ctrl-volume').value = volume;
     $('#volume-label').textContent = `${volume}%`;
   }
 
-  const loopLabels = { 0: '➡️', 1: '🔂', 2: '🔁' };
-  $('#ctrl-loop').textContent = loopLabels[repeatMode] || '➡️';
+  $('#ctrl-loop').textContent = LOOP_LABELS[repeatMode] || '➡️';
   $('#ctrl-loop').dataset.mode = repeatMode || 0;
 }
 
@@ -71,169 +96,152 @@ function setScrubberPct(pct) {
   const clamp = Math.max(0, Math.min(100, pct));
   $('#np-progress-bar').style.width = `${clamp}%`;
   $('#np-scrubber-thumb').style.left = `${clamp}%`;
-  const scrubber = $('#np-scrubber');
-  if (scrubber) scrubber.setAttribute('aria-valuenow', Math.round(clamp));
+  scrubber.setAttribute('aria-valuenow', Math.round(clamp));
 }
 
-/** Fire a seek request and immediately sync local progress state. */
-async function seekTo(ms) {
-  if (!state.currentGuildId || !state.playerState.active) return;
-  const total = state.playerState.progress?.total || 0;
-  if (!total) return;
-  const clamped = Math.max(0, Math.min(ms, total));
+/** Draw the playback position, unless the user is dragging the bar. */
+function paintProgress() {
+  if (state.scrubberDragging) return;
+  const { isLive, progress } = state.playerState;
+  const current = progress?.current || 0;
+  setScrubberPct(progress?.total && !isLive ? (current / progress.total) * 100 : 0);
+  $('#np-current-time').textContent = formatMs(current);
+}
+
+/** Send a player command for the current server. Resolves to false after showing a failure. */
+async function command(action, body = {}) {
+  const guildId = state.currentGuildId;
+  if (!guildId) return false;
   try {
-    await fetch('/api/player/seek', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guild: state.currentGuildId, position: clamped }),
-    });
-    if (state.playerState.progress) state.playerState.progress.current = clamped;
-    startProgressTracking(clamped, total, state.playerState.paused);
-    setScrubberPct(total > 0 ? (clamped / total) * 100 : 0);
-    $('#np-current-time').textContent = formatMs(clamped);
+    await request(`/api/player/${action}`, { method: 'POST', body: { guild: guildId, ...body } });
+    return guildId === state.currentGuildId;
   } catch (err) {
-    console.error('[Seek]', err);
+    showError(err);
+    if (guildId === state.currentGuildId) {
+      renderNowPlaying(); // undo what the control shows
+      fetchPlayerState();
+    }
+    return false;
   }
 }
 
-function startProgressTracking(currentMs, totalMs, paused) {
-  stopProgressTracking();
-  if (paused || !totalMs) return;
+/** Seek, then show the new position. */
+async function seekTo(ms) {
+  if (!canSeek(state.playerState)) return;
+  const { url } = state.playerState.currentTrack;
+  const position = Math.round(Math.max(0, Math.min(ms, state.playerState.progress.total)));
+  if (!(await command('seek', { position }))) return;
+  const { progress, currentTrack } = state.playerState;
+  if (!progress || currentTrack?.url !== url) return; // the track ended meanwhile
+  setPlayerState({ ...state.playerState, progress: { ...progress, current: position } });
+}
 
-  let elapsed = currentMs;
+/** Draw the position now and, unless paused, every second from here on. */
+function startProgressTracking() {
+  stopProgressTracking();
+  paintProgress();
+  const { paused, progress } = state.playerState;
+  if (paused || !progress) return;
+
+  const from = { ...progress };
+  const startedAt = Date.now();
   state.progressInterval = setInterval(() => {
-    if (state.scrubberDragging) return; // don't fight the user while dragging
-    elapsed += 1000;
-    if (elapsed > totalMs) elapsed = totalMs;
-    setScrubberPct((elapsed / totalMs) * 100);
-    $('#np-current-time').textContent = formatMs(elapsed);
-    if (state.playerState.progress) state.playerState.progress.current = elapsed;
+    progress.current = positionAfter(from, Date.now() - startedAt);
+    paintProgress();
   }, 1000);
 }
 
 function stopProgressTracking() {
-  if (state.progressInterval) {
-    clearInterval(state.progressInterval);
-    state.progressInterval = null;
-  }
+  clearInterval(state.progressInterval);
+  state.progressInterval = null;
 }
 
 // ─── Scrubber click / drag ───
-(function initScrubber() {
-  const scrubber = $('#np-scrubber');
-  if (!scrubber) return;
+// Sideways drags on the bar are ours; up and down still scrolls the page
+scrubber.style.touchAction = 'pan-y';
 
-  function pctFromEvent(e) {
-    const rect = scrubber.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  }
+/** Stop dragging without seeking, and go back to the real position. */
+function cancelDrag() {
+  if (!state.scrubberDragging) return;
+  endDrag();
+  paintProgress();
+}
 
-  function onDragStart(e) {
-    if (!state.playerState.active) return;
-    e.preventDefault();
-    state.scrubberDragging = true;
-    scrubber.classList.add('dragging');
-    stopProgressTracking(); // pause local ticker while dragging
-    onDragMove(e);
-  }
+function endDrag() {
+  state.scrubberDragging = false;
+  scrubber.classList.remove('dragging');
+}
 
-  function onDragMove(e) {
-    if (!state.scrubberDragging) return;
-    e.preventDefault();
-    const pct = pctFromEvent(e) * 100;
-    setScrubberPct(pct);
-    const total = state.playerState.progress?.total || 0;
-    if (total) $('#np-current-time').textContent = formatMs((pct / 100) * total);
-  }
+const fractionFrom = (e) => fractionAlong(e.clientX, scrubber.getBoundingClientRect());
 
-  function onDragEnd(e) {
-    if (!state.scrubberDragging) return;
-    state.scrubberDragging = false;
-    scrubber.classList.remove('dragging');
-    const total = state.playerState.progress?.total || 0;
-    seekTo(Math.round(pctFromEvent(e) * total));
-  }
+function drawDrag(e) {
+  const fraction = fractionFrom(e);
+  setScrubberPct(fraction * 100);
+  $('#np-current-time').textContent = formatMs(fraction * state.playerState.progress.total);
+}
 
-  scrubber.addEventListener('mousedown', onDragStart);
-  scrubber.addEventListener('touchstart', onDragStart, { passive: false });
-  window.addEventListener('mousemove', onDragMove);
-  window.addEventListener('touchmove', onDragMove, { passive: false });
-  window.addEventListener('mouseup', onDragEnd);
-  window.addEventListener('touchend', onDragEnd);
+scrubber.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0 || !canSeek(state.playerState)) return;
+  state.scrubberDragging = true;
+  scrubber.classList.add('dragging');
+  scrubber.setPointerCapture(e.pointerId); // keeps the drag when the finger leaves the bar
+  drawDrag(e);
+});
+scrubber.addEventListener('mousedown', (e) => e.preventDefault()); // no focus or text selection
+scrubber.addEventListener('pointermove', (e) => {
+  if (state.scrubberDragging && e.isPrimary) drawDrag(e);
+});
+scrubber.addEventListener('pointerup', (e) => {
+  if (!state.scrubberDragging || !e.isPrimary) return;
+  endDrag();
+  seekTo(fractionFrom(e) * state.playerState.progress.total);
+});
+scrubber.addEventListener('pointercancel', cancelDrag);
+scrubber.addEventListener('lostpointercapture', cancelDrag);
 
-  // Keyboard left/right (5 s) while the scrubber is focused
-  scrubber.addEventListener('keydown', (e) => {
-    const step = 5000;
-    const total = state.playerState.progress?.total || 0;
-    const cur = state.playerState.progress?.current || 0;
-    if (e.key === 'ArrowRight') seekTo(cur + step);
-    else if (e.key === 'ArrowLeft') seekTo(Math.max(0, cur - step));
-    else if (e.key === 'Home') seekTo(0);
-    else if (e.key === 'End') seekTo(total);
-    else return;
-    e.preventDefault();
-  });
-})();
+// Keyboard left/right (5 s) while the scrubber is focused
+scrubber.addEventListener('keydown', (e) => {
+  const step = 5000;
+  const total = state.playerState.progress?.total || 0;
+  const cur = state.playerState.progress?.current || 0;
+  if (e.key === 'ArrowRight') seekTo(cur + step);
+  else if (e.key === 'ArrowLeft') seekTo(cur - step);
+  else if (e.key === 'Home') seekTo(0);
+  else if (e.key === 'End') seekTo(total);
+  else return;
+  e.preventDefault();
+});
 
 // ─── Transport controls ───
+let lastPauseCommand = 0;
 $('#ctrl-playpause').addEventListener('click', async () => {
   const action = state.playerState.paused ? 'resume' : 'pause';
-  await fetch(`/api/player/${action}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guild: state.currentGuildId }),
-  });
-  state.playerState.paused = !state.playerState.paused;
-  $('#ctrl-playpause').textContent = state.playerState.paused ? '▶' : '⏸';
-  if (state.playerState.paused) stopProgressTracking();
-  else fetchPlayerState();
+  const thisCommand = ++lastPauseCommand;
+  const done = await command(action);
+  // A later press decides what the button shows
+  if (!done || thisCommand !== lastPauseCommand || !state.playerState.active) return;
+  setPlayerState({ ...state.playerState, paused: action === 'pause' });
+  if (action === 'resume') fetchPlayerState();
 });
 
-$('#ctrl-skip').addEventListener('click', () => {
-  fetch('/api/player/skip', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guild: state.currentGuildId }),
-  });
-});
+$('#ctrl-skip').addEventListener('click', () => command('skip'));
 
-$('#ctrl-stop').addEventListener('click', () => {
-  fetch('/api/player/stop', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guild: state.currentGuildId }),
-  });
-  state.playerState = { active: false };
-  renderNowPlaying();
+$('#ctrl-stop').addEventListener('click', async () => {
+  if (await command('stop')) applyPlayerState({ active: false });
 });
 
 const SEEK_STEP_MS = 10_000;
 $('#ctrl-rewind').addEventListener('click', () => {
-  seekTo(Math.max(0, (state.playerState.progress?.current || 0) - SEEK_STEP_MS));
+  seekTo((state.playerState.progress?.current || 0) - SEEK_STEP_MS);
 });
 $('#ctrl-forward').addEventListener('click', () => {
-  const cur = state.playerState.progress?.current || 0;
-  const total = state.playerState.progress?.total || 0;
-  seekTo(Math.min(cur + SEEK_STEP_MS, total));
+  seekTo((state.playerState.progress?.current || 0) + SEEK_STEP_MS);
 });
 
 $('#ctrl-loop').addEventListener('click', async () => {
-  if (!state.currentGuildId) return;
-  const btn = $('#ctrl-loop');
-  const next = (parseInt(btn.dataset.mode || '0') + 1) % 3; // 0 off, 1 track, 2 queue
-  try {
-    await fetch('/api/player/loop', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guild: state.currentGuildId, mode: next }),
-    });
-    const loopLabels = { 0: '➡️', 1: '🔂', 2: '🔁' };
-    btn.textContent = loopLabels[next];
-    btn.dataset.mode = next;
-    state.playerState.repeatMode = next;
-  } catch (err) {
-    console.error('Loop toggle failed:', err);
+  const next = (parseInt($('#ctrl-loop').dataset.mode || '0') + 1) % 3; // 0 off, 1 track, 2 queue
+  if (await command('loop', { mode: next })) {
+    setPlayerState({ ...state.playerState, repeatMode: next });
   }
 });
 
@@ -241,9 +249,6 @@ $('#ctrl-volume').addEventListener('input', (e) => {
   $('#volume-label').textContent = `${e.target.value}%`;
 });
 $('#ctrl-volume').addEventListener('change', async (e) => {
-  await fetch('/api/player/volume', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guild: state.currentGuildId, volume: parseInt(e.target.value) }),
-  });
+  const volume = parseInt(e.target.value);
+  if (await command('volume', { volume })) setPlayerState({ ...state.playerState, volume });
 });

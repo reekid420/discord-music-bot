@@ -1,7 +1,7 @@
-import { state, $, $$ } from './state.js';
-import { initSocket } from './socket.js';
-import { fetchPlayerState, renderNowPlaying } from './nowPlaying.js';
-import { renderQueueFromState } from './queueView.js';
+import { state, $, $$, pickGuild } from './state.js';
+import { request, loginErrorText, showError, hideError, onSignedOut } from './api.js';
+import { initSocket, closeSocket } from './socket.js';
+import { applyPlayerState, applyQueue, fetchPlayerState, setPlayerState } from './nowPlaying.js';
 import { setupSearchBar } from './playback.js';
 import { loadPlaylists } from './playlistView.js';
 import { loadUploadedFiles } from './uploadView.js';
@@ -15,9 +15,15 @@ setupSearchBar('search-input', 'search-btn');
 
 // ─── Auth ───
 function showLogin() {
+  clearTimeout(guildRetry);
+  closeSocket();
+  hideError();
+  applyPlayerState({ active: false }); // also ends the regular refresh
   $('#login-screen').hidden = false;
   $('#dashboard').hidden = true;
 }
+
+onSignedOut(showLogin);
 
 function showDashboardUI() {
   $('#login-screen').hidden = true;
@@ -31,68 +37,84 @@ $('#login-form').addEventListener('submit', async (e) => {
   errEl.hidden = true;
 
   try {
-    const res = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-
-    if (res.ok) {
-      enterDashboard();
-    } else {
-      errEl.textContent = 'Invalid password';
-      errEl.hidden = false;
-    }
-  } catch {
-    errEl.textContent = 'Connection error';
+    await request('/api/login', { method: 'POST', body: { password } });
+    enterDashboard();
+  } catch (err) {
+    errEl.textContent = loginErrorText(err);
     errEl.hidden = false;
   }
 });
 
 $('#logout-btn').addEventListener('click', async () => {
-  await fetch('/api/logout', { method: 'POST' });
-  showLogin();
-  if (state.socket) {
-    state.socket.disconnect();
-    state.socket = null;
+  try {
+    await request('/api/logout', { method: 'POST' });
+    showLogin();
+  } catch (err) {
+    showError(err); // still signed in, so stay here
   }
 });
 
 // ─── Guilds ───
-async function loadGuilds() {
+const GUILD_KEY = 'miyabi.guild';
+const GUILD_RETRY_MS = 3000;
+let guildRetry;
+
+function rememberedGuild() {
   try {
-    const res = await fetch('/api/guilds');
-    const guilds = await res.json();
-    const select = $('#guild-selector');
-    select.innerHTML = '';
-
-    if (guilds.length === 0) {
-      select.innerHTML = '<option value="">No guilds</option>';
-      return;
-    }
-
-    guilds.forEach((g) => {
-      const opt = document.createElement('option');
-      opt.value = g.id;
-      opt.textContent = g.name;
-      select.appendChild(opt);
-    });
-
-    // Select first guild
-    selectGuild(guilds[0].id);
-  } catch (err) {
-    console.error('Failed to load guilds:', err);
+    return localStorage.getItem(GUILD_KEY);
+  } catch {
+    return null; // storage is turned off
   }
 }
 
+function rememberGuild(guildId) {
+  try {
+    localStorage.setItem(GUILD_KEY, guildId);
+  } catch {
+    // storage is turned off: the first server opens next time
+  }
+}
+
+async function loadGuilds() {
+  clearTimeout(guildRetry);
+  let guilds;
+  try {
+    guilds = await request('/api/guilds');
+  } catch (err) {
+    // The bot is still starting, or restarting. Signed out is the one failure not to retry.
+    if (err.status !== 401) guildRetry = setTimeout(loadGuilds, GUILD_RETRY_MS);
+    return;
+  }
+
+  const select = $('#guild-selector');
+  select.innerHTML = '';
+  if (guilds.length === 0) {
+    select.innerHTML = '<option value="">No guilds</option>';
+    return;
+  }
+
+  guilds.forEach((g) => {
+    const opt = document.createElement('option');
+    opt.value = g.id;
+    opt.textContent = g.name;
+    select.appendChild(opt);
+  });
+  selectGuild(pickGuild(guilds, rememberedGuild()));
+}
+
 $('#guild-selector').addEventListener('change', (e) => {
+  if (!e.target.value) return;
+  rememberGuild(e.target.value);
   selectGuild(e.target.value);
 });
 
 function selectGuild(guildId) {
+  // The buttons act on the new server from here on, so stop showing the old one
+  if (guildId !== state.currentGuildId) applyPlayerState({ active: false });
   state.currentGuildId = guildId;
   $('#guild-selector').value = guildId;
-  if (state.socket) state.socket.emit('selectGuild', guildId);
+  // Without a connection yet, the socket sends this once it has one
+  if (state.socket?.connected) state.socket.emit('selectGuild', guildId);
   fetchPlayerState();
   // Reload views that are guild-specific
   loadSettings();
@@ -118,46 +140,41 @@ $$('.nav-btn').forEach((btn) => {
 // ─── Boot ───
 async function checkAuth() {
   try {
-    const res = await fetch('/api/guilds');
-    if (res.ok) {
-      enterDashboard();
-      return;
-    }
-  } catch {
-    // fetch failed (offline or logged out) — fall through to login screen
+    await request('/api/guilds');
+    enterDashboard();
+  } catch (err) {
+    // 503: signed in, but the bot is still starting
+    if (err.status === 503) enterDashboard();
+    else showLogin();
   }
-  showLogin();
 }
 
 function enterDashboard() {
   showDashboardUI();
   initSocket({
+    onSignedOut: showLogin,
     onPlayerState(data) {
-      if (data.guildId !== state.currentGuildId) return;
-      state.playerState = data;
-      renderNowPlaying();
-      renderQueueFromState(data.queue);
+      if (data.guildId === state.currentGuildId) applyPlayerState(data);
     },
     onTrackStart(data) {
       if (data.guildId !== state.currentGuildId) return;
-      state.playerState.active = true;
-      state.playerState.currentTrack = data.track;
-      state.playerState.paused = false;
-      renderNowPlaying();
-      renderQueueFromState(data.queue);
-      // Refresh player state for progress tracking
+      setPlayerState({
+        ...state.playerState,
+        active: true,
+        currentTrack: data.track,
+        paused: false,
+        // This event carries no position or length, so ask for them below
+        isLive: false,
+        progress: { current: 0, total: 0, totalLabel: data.track.duration },
+      });
+      applyQueue(data.queue);
       fetchPlayerState();
     },
     onQueueUpdate(data) {
-      if (data.guildId === state.currentGuildId) {
-        renderQueueFromState(data.queue);
-      }
+      if (data.guildId === state.currentGuildId) applyQueue(data.queue);
     },
     onPlayerDisconnect(data) {
-      if (data.guildId !== state.currentGuildId) return;
-      state.playerState = { active: false };
-      renderNowPlaying();
-      renderQueueFromState([]);
+      if (data.guildId === state.currentGuildId) applyPlayerState({ active: false });
     },
   });
   loadGuilds();

@@ -1,27 +1,37 @@
 /* global io */
-import { state, $ } from './state.js';
+import { state } from './state.js';
 
 /**
- * Connect Socket.io and register event handlers.
+ * Open the live connection and register event handlers, replacing any earlier connection.
  * The server rejects unauthenticated handshakes; on failure we surface login.
- * @param {object} handlers - { onPlayerState, onTrackStart, onQueueUpdate, onPlayerDisconnect }
+ * @param {object} handlers - { onPlayerState, onTrackStart, onQueueUpdate, onPlayerDisconnect,
+ *   onSignedOut }
  */
 export function initSocket(handlers) {
-  if (state.socket) return;
-  state.socket = io();
+  closeSocket();
+  const socket = io({ forceNew: true });
+  state.socket = socket;
 
-  state.socket.on('connect', () => console.log('[WS] Connected'));
-  state.socket.on('connect_error', (err) => {
-    if (err?.message === 'unauthorized') showLogin();
+  // Runs after every reconnect too: the server forgets the choice when the connection drops
+  socket.on('connect', () => {
+    console.log('[WS] Connected');
+    if (state.currentGuildId) socket.emit('selectGuild', state.currentGuildId);
+  });
+  socket.on('connect_error', (err) => {
+    if (err?.message === 'unauthorized') handlers.onSignedOut();
+  });
+  socket.on('disconnect', (reason) => {
+    // The server ended it, most likely because the session is over. Reconnecting will tell.
+    if (reason === 'io server disconnect') socket.connect();
   });
 
-  state.socket.on('playerState', handlers.onPlayerState);
-  state.socket.on('trackStart', handlers.onTrackStart);
-  state.socket.on('queueUpdate', handlers.onQueueUpdate);
-  state.socket.on('playerDisconnect', handlers.onPlayerDisconnect);
+  socket.on('playerState', handlers.onPlayerState);
+  socket.on('trackStart', handlers.onTrackStart);
+  socket.on('queueUpdate', handlers.onQueueUpdate);
+  socket.on('playerDisconnect', handlers.onPlayerDisconnect);
 }
 
-function showLogin() {
-  $('#login-screen').hidden = false;
-  $('#dashboard').hidden = true;
+export function closeSocket() {
+  state.socket?.disconnect();
+  state.socket = null;
 }
