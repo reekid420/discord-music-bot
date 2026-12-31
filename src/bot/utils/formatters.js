@@ -45,12 +45,17 @@ export function truncate(text, max = 50) {
 /**
  * Normalize a media URL for Discord embeds. YouTube sometimes returns
  * protocol-relative URLs (e.g. "//yt3.ggpht.com/...") which discord.js
- * rejects; prefix them so setThumbnail doesn't throw.
+ * rejects; prefix them so setThumbnail doesn't throw. Anything that is not
+ * an http(s) address becomes null.
  * @param {string|undefined|null} url
  * @returns {string|null}
  */
 export function safeEmbedUrl(url) {
   if (!url || typeof url !== 'string') return null;
-  if (url.startsWith('//')) return `https:${url}`;
-  return url;
+  const full = url.startsWith('//') ? `https:${url}` : url;
+  try {
+    return ['http:', 'https:'].includes(new URL(full).protocol) ? full : null;
+  } catch {
+    return null;
+  }
 }

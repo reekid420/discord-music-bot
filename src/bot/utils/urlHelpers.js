@@ -1,3 +1,10 @@
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'music.youtube.com',
+  'm.youtube.com',
+]);
+
 /**
  * Returns true if the query is a YouTube playlist or mix URL
  * (i.e. has a `list` query param on a youtube.com domain).
@@ -11,10 +18,7 @@
 export function isYouTubePlaylistUrl(query) {
   try {
     const u = new URL(query);
-    return (
-      (u.hostname === 'youtube.com' || u.hostname === 'www.youtube.com') &&
-      u.searchParams.has('list')
-    );
+    return YOUTUBE_HOSTS.has(u.hostname) && u.searchParams.has('list');
   } catch {
     return false;
   }

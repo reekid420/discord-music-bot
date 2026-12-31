@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EmbedBuilder } from 'discord.js';
 import { safeEmbedUrl } from '../src/bot/utils/formatters.js';
 
 describe('safeEmbedUrl', () => {
@@ -13,5 +14,20 @@ describe('safeEmbedUrl', () => {
 
   it('returns null when there is no usable text', () => {
     for (const junk of [undefined, null, '', 42, {}]) expect(safeEmbedUrl(junk)).toBeNull();
+  });
+
+  it('returns null for text that an embed would refuse', () => {
+    const refused = [
+      'not a link',
+      '//',
+      'https://',
+      '/cover.jpg',
+      'data:image/png;base64,AA',
+      'javascript:alert(1)',
+    ];
+    for (const text of refused) {
+      expect(safeEmbedUrl(text)).toBeNull();
+      expect(() => new EmbedBuilder().setThumbnail(safeEmbedUrl(text))).not.toThrow();
+    }
   });
 });

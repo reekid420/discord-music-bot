@@ -1,6 +1,13 @@
 import { Router } from 'express';
 import { getGuildQueue, serializeQueue } from '../helpers.js';
 
+/** Turn a position counted from 1 into an index, or null unless it is a whole number in range. */
+function toIndex(position, queue) {
+  if (!/^\d+$/.test(String(position))) return null;
+  const index = Number(position) - 1;
+  return index >= 0 && index < queue.tracks.size ? index : null;
+}
+
 /**
  * Queue management routes.
  * @param {import('discord.js').Client} client
@@ -22,24 +29,22 @@ export function queueRoutes(client) {
   // DELETE /api/queue/:position?guild=<id> — remove track at position
   router.delete('/:position', (req, res) => {
     const guildId = req.query.guild;
-    const position = parseInt(req.params.position) - 1;
-
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
 
-    const tracks = queue.tracks.toArray();
-    if (position < 0 || position >= tracks.length) {
-      return res.status(400).json({ error: 'Invalid position' });
-    }
+    const index = toIndex(req.params.position, queue);
+    if (index === null) return res.status(400).json({ error: 'Invalid position' });
 
-    queue.removeTrack(position);
+    queue.removeTrack(index);
     emitQueueUpdate(guildId, queue);
     res.json({ success: true });
   });
 
   // POST /api/queue/shuffle?guild=<id>
   router.post('/shuffle', (req, res) => {
-    const guildId = req.body.guild || req.query.guild;
+    const guildId = req.body?.guild || req.query.guild;
+    if (!guildId) return res.status(400).json({ error: 'guild required' });
+
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
 
@@ -48,22 +53,21 @@ export function queueRoutes(client) {
     res.json({ success: true });
   });
 
-  // POST /api/queue/move — reorder { guild, from, to }
+  // POST /api/queue/move — move one track { guild, from, to }, the others keep their order
   router.post('/move', (req, res) => {
-    const { guild: guildId, from, to } = req.body;
+    const { guild: guildId, from, to } = req.body ?? {};
+    if (!guildId) return res.status(400).json({ error: 'guild required' });
+
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
 
-    const tracks = queue.tracks.toArray();
-    const fromIdx = from - 1;
-    const toIdx = to - 1;
-
-    if (fromIdx < 0 || fromIdx >= tracks.length || toIdx < 0 || toIdx >= tracks.length) {
+    const sourceIndex = toIndex(from, queue);
+    const targetIndex = toIndex(to, queue);
+    if (sourceIndex === null || targetIndex === null) {
       return res.status(400).json({ error: 'Invalid positions' });
     }
 
-    // discord-player doesn't have a native move, so we swap manually
-    queue.swapTracks(fromIdx, toIdx);
+    queue.moveTrack(sourceIndex, targetIndex);
     emitQueueUpdate(guildId, queue);
     res.json({ success: true });
   });

@@ -6,7 +6,7 @@ import {
   createPlaylist,
   getUserPlaylists,
   getPlaylistByName,
-  getPlaylistByNameGlobal,
+  getPlaylistByNameInGuild,
   getPublicPlaylistByName,
   getPlaylistById,
   deletePlaylist,
@@ -31,7 +31,7 @@ import { useTempDatabase } from './helpers/database.js';
 useTempDatabase();
 
 describe('guild settings', () => {
-  it('creates defaults on first access', () => {
+  it('returns defaults until something is saved', () => {
     const s = getGuildSettings('111');
     expect(s.guild_id).toBe('111');
     expect(s.dj_role_id).toBeNull();
@@ -66,17 +66,24 @@ describe('playlists', () => {
     expect(getPlaylistById(pl.id)).toBeUndefined();
   });
 
-  it('finds playlists globally by name', () => {
-    createPlaylist('a', 'Shared Name', null);
-    createPlaylist('b', 'Shared Name', null);
-    const found = getPlaylistByNameGlobal('Shared Name');
-    expect(found).toBeTruthy();
-    expect(found.name).toBe('Shared Name');
+  it('finds playlists by name inside one server only', () => {
+    const found = createPlaylist('a', 'Shared Name', '1');
+    createPlaylist('b', 'Shared Name', '2');
+    createPlaylist('c', 'Shared Name', null);
+    expect(getPlaylistByNameInGuild('Shared Name', '1').id).toBe(found.id);
+    expect(getPlaylistByNameInGuild('Shared Name', '3')).toBeUndefined();
 
-    // Both are private, so the public lookup must not return either of them.
+    // Both are private, so the public lookup must not return any of them.
     expect(getPublicPlaylistByName('Shared Name')).toBeUndefined();
     updatePlaylist(found.id, { is_public: true });
     expect(getPublicPlaylistByName('Shared Name').id).toBe(found.id);
+  });
+
+  it('changes neither field when the new name is taken', () => {
+    createPlaylist('u3', 'Taken', null);
+    const pl = createPlaylist('u3', 'Free', null);
+    expect(() => updatePlaylist(pl.id, { name: 'Taken', is_public: true })).toThrow();
+    expect(getPlaylistById(pl.id)).toMatchObject({ name: 'Free', is_public: 0 });
   });
 
   it('orders playlist tracks sequentially', () => {
@@ -90,7 +97,8 @@ describe('playlists', () => {
     expect(tracks[1].duration_ms).toBe(1000);
     expect(tracks[0].duration_ms).toBeNull();
 
-    removePlaylistTrack(tracks[0].id);
+    expect(removePlaylistTrack(pl.id + 1, tracks[0].id)).toBe(false);
+    expect(removePlaylistTrack(pl.id, tracks[0].id)).toBe(true);
     expect(getPlaylistTracks(pl.id)).toHaveLength(2);
   });
 });

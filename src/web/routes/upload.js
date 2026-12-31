@@ -15,6 +15,17 @@ import { resolveVoiceChannel, queueNodeDefaults } from '../helpers.js';
 const ALLOWED_EXTENSIONS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.opus', '.webm'];
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 
+class FileTypeError extends Error {}
+
+/** Delete a file. One that is already gone counts as deleted; any other failure throws. */
+function removeFile(path) {
+  try {
+    unlinkSync(path);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+}
+
 /**
  * Upload routes for local audio files.
  * @param {import('discord.js').Client} client
@@ -36,13 +47,14 @@ export function uploadRoutes(client) {
 
   const upload = multer({
     storage,
+    defParamCharset: 'utf8', // browsers send file names as UTF-8
     limits: { fileSize: MAX_FILE_SIZE },
     fileFilter: (req, file, cb) => {
       const ext = extname(file.originalname).toLowerCase();
       if (ALLOWED_EXTENSIONS.includes(ext)) {
         cb(null, true);
       } else {
-        cb(new Error(`Invalid file type: ${ext}. Allowed: ${ALLOWED_EXTENSIONS.join(', ')}`));
+        cb(new FileTypeError());
       }
     },
   });
@@ -111,6 +123,11 @@ export function uploadRoutes(client) {
       res.json(record);
     } catch (err) {
       console.error('[Upload] Failed to save file record:', err);
+      try {
+        removeFile(req.file.path);
+      } catch (cleanupErr) {
+        console.error('[Upload] Failed to remove the unsaved file:', cleanupErr);
+      }
       res.status(500).json({ error: 'Failed to save file record' });
     }
   });
@@ -133,9 +150,10 @@ export function uploadRoutes(client) {
     }
 
     try {
-      unlinkSync(resolvedPath);
-    } catch {
-      // File may already be gone, that's OK
+      removeFile(resolvedPath);
+    } catch (err) {
+      console.error('[Upload] Failed to delete file:', err);
+      return res.status(500).json({ error: 'Failed to delete file' });
     }
 
     deleteLocalFile(file.id);
@@ -144,7 +162,7 @@ export function uploadRoutes(client) {
 
   // POST /api/upload/:id/play — play an uploaded file { guild }
   router.post('/:id/play', async (req, res) => {
-    const { guild: guildId } = req.body;
+    const { guild: guildId } = req.body ?? {};
     if (!guildId) return res.status(400).json({ error: 'guild required' });
 
     const file = getLocalFileById(parseInt(req.params.id));
@@ -169,8 +187,13 @@ export function uploadRoutes(client) {
     }
   });
 
-  // Error handler for multer
+  // Error handler for refused uploads
   router.use((err, req, res, next) => {
+    if (err instanceof FileTypeError) {
+      return res
+        .status(400)
+        .json({ error: `File type not supported. Allowed: ${ALLOWED_EXTENSIONS.join(', ')}` });
+    }
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(413).json({ error: 'File too large. Maximum size is 100MB.' });

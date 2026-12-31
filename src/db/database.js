@@ -43,15 +43,34 @@ export function getDb() {
 
 // ─── Guild Settings ───
 
+/** What a server gets until someone changes a setting. Keep equal to the defaults in schema.sql. */
+const DEFAULT_GUILD_SETTINGS = {
+  dj_role_id: null,
+  vote_threshold: 0.51,
+  auto_leave_s: 300,
+  default_volume: 80,
+};
+
+/** Allowed values, shared by /settings and the dashboard. */
+export const SETTING_RANGES = {
+  vote_threshold: { min: 0.01, max: 1 },
+  auto_leave_s: { min: 0, max: 3600 },
+  default_volume: { min: 1, max: 100 },
+};
+
+/** Read a server's settings, or the defaults. Reading never stores anything. */
 export function getGuildSettings(guildId) {
-  const row = getDb().prepare('SELECT * FROM guild_settings WHERE guild_id = ?').get(guildId);
-  if (row) return row;
-  // Create defaults if not found
-  getDb().prepare('INSERT OR IGNORE INTO guild_settings (guild_id) VALUES (?)').run(guildId);
-  return getDb().prepare('SELECT * FROM guild_settings WHERE guild_id = ?').get(guildId);
+  return (
+    getDb().prepare('SELECT * FROM guild_settings WHERE guild_id = ?').get(guildId) ?? {
+      guild_id: guildId,
+      ...DEFAULT_GUILD_SETTINGS,
+      created_at: null,
+    }
+  );
 }
 
 export function updateGuildSettings(guildId, settings) {
+  getDb().prepare('INSERT OR IGNORE INTO guild_settings (guild_id) VALUES (?)').run(guildId);
   const current = getGuildSettings(guildId);
   const merged = { ...current, ...settings };
   getDb()
@@ -77,6 +96,16 @@ export function updateGuildSettings(guildId, settings) {
 
 // ─── Playlists ───
 
+/** Selects playlists together with their number of tracks, in one query. */
+const PLAYLISTS_WITH_COUNT = `
+  SELECT p.*, (SELECT COUNT(*) FROM playlist_tracks t WHERE t.playlist_id = p.id) AS track_count
+  FROM playlists p`;
+
+/** True when saving failed because the owner already has a playlist with that name. */
+export function isPlaylistNameTaken(err) {
+  return err?.code === 'SQLITE_CONSTRAINT_UNIQUE';
+}
+
 export function createPlaylist(ownerId, name, guildId = null) {
   const result = getDb()
     .prepare('INSERT INTO playlists (owner_id, name, guild_id) VALUES (?, ?, ?)')
@@ -86,7 +115,7 @@ export function createPlaylist(ownerId, name, guildId = null) {
 
 export function getUserPlaylists(ownerId) {
   return getDb()
-    .prepare('SELECT * FROM playlists WHERE owner_id = ? ORDER BY created_at DESC')
+    .prepare(`${PLAYLISTS_WITH_COUNT} WHERE p.owner_id = ? ORDER BY p.created_at DESC`)
     .all(ownerId);
 }
 
@@ -97,13 +126,13 @@ export function getPlaylistByName(ownerId, name) {
 }
 
 /**
- * Find any playlist by name regardless of owner — used for admin/DJ access.
- * Returns the first match (prefers exact case).
+ * Find a playlist made in one server by name, whoever owns it. Used for DJ access.
+ * The newest one wins when several people used the same name.
  */
-export function getPlaylistByNameGlobal(name) {
+export function getPlaylistByNameInGuild(name, guildId) {
   return getDb()
-    .prepare('SELECT * FROM playlists WHERE name = ? ORDER BY created_at DESC')
-    .get(name);
+    .prepare('SELECT * FROM playlists WHERE name = ? AND guild_id = ? ORDER BY created_at DESC')
+    .get(name, guildId);
 }
 
 /**
@@ -115,18 +144,19 @@ export function getPublicPlaylistByName(name) {
 
 /**
  * Standard playlist access resolution:
- *   own → public (optional) → any (DJ override)
+ *   own → public (optional) → made in this server (DJ override)
+ * The DJ override finds nothing without a guildId.
  * @param {string} name
  * @param {string} userId
- * @param {{ includePublic?: boolean, djOverride?: boolean }} [opts]
+ * @param {{ includePublic?: boolean, djOverride?: boolean, guildId?: string }} [opts]
  * @returns {object|null}
  */
 export function resolvePlaylistByName(name, userId, opts = {}) {
-  const { includePublic = true, djOverride = false } = opts;
+  const { includePublic = true, djOverride = false, guildId = null } = opts;
   return (
     getPlaylistByName(userId, name) ||
     (includePublic ? getPublicPlaylistByName(name) : null) ||
-    (djOverride ? getPlaylistByNameGlobal(name) : null) ||
+    (djOverride && guildId ? getPlaylistByNameInGuild(name, guildId) : null) ||
     null
   );
 }
@@ -135,23 +165,39 @@ export function getPlaylistById(id) {
   return getDb().prepare('SELECT * FROM playlists WHERE id = ?').get(id);
 }
 
+/**
+ * Playlists a DJ may see in one server: made there, their own, or public.
+ */
+export function getPlaylistsForDJ(userId, guildId) {
+  return getDb()
+    .prepare(
+      `${PLAYLISTS_WITH_COUNT} WHERE p.guild_id = ? OR p.owner_id = ? OR p.is_public = 1
+       ORDER BY p.created_at DESC`
+    )
+    .all(guildId, userId);
+}
+
+/** Every playlist from every server. For the dashboard only, never for a slash command. */
 export function getAllPlaylists() {
-  return getDb().prepare('SELECT * FROM playlists ORDER BY created_at DESC').all();
+  return getDb().prepare(`${PLAYLISTS_WITH_COUNT} ORDER BY p.created_at DESC`).all();
 }
 
 export function deletePlaylist(id) {
   getDb().prepare('DELETE FROM playlists WHERE id = ?').run(id);
 }
 
+/** Change the name, the visibility or both. If one fails, neither is changed. */
 export function updatePlaylist(id, updates) {
-  if (updates.name !== undefined) {
-    getDb().prepare('UPDATE playlists SET name = ? WHERE id = ?').run(updates.name, id);
-  }
-  if (updates.is_public !== undefined) {
-    getDb()
-      .prepare('UPDATE playlists SET is_public = ? WHERE id = ?')
-      .run(updates.is_public ? 1 : 0, id);
-  }
+  getDb().transaction(() => {
+    if (updates.is_public !== undefined) {
+      getDb()
+        .prepare('UPDATE playlists SET is_public = ? WHERE id = ?')
+        .run(updates.is_public ? 1 : 0, id);
+    }
+    if (updates.name !== undefined) {
+      getDb().prepare('UPDATE playlists SET name = ? WHERE id = ?').run(updates.name, id);
+    }
+  })();
   return getPlaylistById(id);
 }
 
@@ -184,8 +230,38 @@ export function addPlaylistTrack(playlistId, track) {
     );
 }
 
-export function removePlaylistTrack(trackId) {
-  getDb().prepare('DELETE FROM playlist_tracks WHERE id = ?').run(trackId);
+/**
+ * Add the tracks of a discord-player search result, leaving out links the playlist already has.
+ * If the database refuses one, none are added and the error is thrown.
+ * @param {number} playlistId
+ * @param {import('discord-player').Track[]} tracks
+ * @returns {{ added: number, skipped: number }}
+ */
+export function importPlaylistTracks(playlistId, tracks) {
+  return getDb().transaction(() => {
+    const known = new Set(getPlaylistTracks(playlistId).map((t) => t.url));
+    let added = 0;
+    for (const track of tracks) {
+      if (known.has(track.url)) continue;
+      addPlaylistTrack(playlistId, {
+        title: track.title,
+        url: track.url,
+        duration_ms: track.durationMS,
+        thumbnail: track.thumbnail,
+      });
+      known.add(track.url);
+      added++;
+    }
+    return { added, skipped: tracks.length - added };
+  })();
+}
+
+/** Remove a track from a playlist. Returns false when that playlist has no such track. */
+export function removePlaylistTrack(playlistId, trackId) {
+  const result = getDb()
+    .prepare('DELETE FROM playlist_tracks WHERE id = ? AND playlist_id = ?')
+    .run(trackId, playlistId);
+  return result.changes > 0;
 }
 
 // ─── Local Files ───

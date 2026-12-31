@@ -9,8 +9,17 @@ import {
   updatePlaylist,
   deletePlaylist,
   addPlaylistTrack,
+  importPlaylistTracks,
+  isPlaylistNameTaken,
   removePlaylistTrack,
 } from '../../db/database.js';
+
+const NAME_TAKEN = { error: 'Playlist with that name already exists for this user' };
+
+/** The name without outer spaces, or null when there is no usable text. */
+function cleanName(name) {
+  return (typeof name === 'string' && name.trim()) || null;
+}
 
 /**
  * Playlist CRUD routes.
@@ -21,13 +30,7 @@ export function playlistRoutes(client) {
 
   // GET /api/playlists — list all
   router.get('/', (req, res) => {
-    const playlists = getAllPlaylists();
-    // Attach track count to each
-    const result = playlists.map((p) => ({
-      ...p,
-      trackCount: getPlaylistTracks(p.id).length,
-    }));
-    res.json(result);
+    res.json(getAllPlaylists().map(({ track_count, ...p }) => ({ ...p, trackCount: track_count })));
   });
 
   // GET /api/playlists/:id — get playlist + tracks
@@ -41,7 +44,8 @@ export function playlistRoutes(client) {
 
   // POST /api/playlists — create { name, ownerId, guildId?, is_public? }
   router.post('/', (req, res) => {
-    const { name, ownerId, guildId, is_public } = req.body;
+    const { ownerId, guildId, is_public } = req.body ?? {};
+    const name = cleanName(req.body?.name);
     if (!name || !ownerId) return res.status(400).json({ error: 'name and ownerId required' });
 
     try {
@@ -52,11 +56,7 @@ export function playlistRoutes(client) {
       }
       res.json(playlist);
     } catch (err) {
-      if (err.message.includes('UNIQUE')) {
-        return res
-          .status(409)
-          .json({ error: 'Playlist with that name already exists for this user' });
-      }
+      if (isPlaylistNameTaken(err)) return res.status(409).json(NAME_TAKEN);
       throw err;
     }
   });
@@ -66,8 +66,22 @@ export function playlistRoutes(client) {
     const playlist = getPlaylistById(parseInt(req.params.id));
     if (!playlist) return res.status(404).json({ error: 'Playlist not found' });
 
-    const updated = updatePlaylist(playlist.id, req.body);
-    res.json(updated);
+    const { name, is_public } = req.body ?? {};
+    if (name === undefined && is_public === undefined) {
+      return res.status(400).json({ error: 'name or is_public required' });
+    }
+    const updates = { is_public };
+    if (name !== undefined) {
+      updates.name = cleanName(name);
+      if (!updates.name) return res.status(400).json({ error: 'name must not be empty' });
+    }
+
+    try {
+      res.json(updatePlaylist(playlist.id, updates));
+    } catch (err) {
+      if (isPlaylistNameTaken(err)) return res.status(409).json(NAME_TAKEN);
+      throw err;
+    }
   });
 
   // DELETE /api/playlists/:id
@@ -84,7 +98,7 @@ export function playlistRoutes(client) {
     const playlist = getPlaylistById(parseInt(req.params.id));
     if (!playlist) return res.status(404).json({ error: 'Playlist not found' });
 
-    const { title, url, duration_ms, thumbnail } = req.body;
+    const { title, url, duration_ms, thumbnail } = req.body ?? {};
     if (!title || !url) return res.status(400).json({ error: 'title and url required' });
 
     addPlaylistTrack(playlist.id, { title, url, duration_ms, thumbnail });
@@ -94,13 +108,15 @@ export function playlistRoutes(client) {
 
   // DELETE /api/playlists/:id/tracks/:trackId
   router.delete('/:id/tracks/:trackId', (req, res) => {
-    removePlaylistTrack(parseInt(req.params.trackId));
+    if (!removePlaylistTrack(parseInt(req.params.id), parseInt(req.params.trackId))) {
+      return res.status(404).json({ error: 'Track not found in this playlist' });
+    }
     res.json({ success: true });
   });
 
   // POST /api/playlists/:id/play — enqueue all tracks { guild }
   router.post('/:id/play', async (req, res) => {
-    const { guild: guildId } = req.body;
+    const { guild: guildId } = req.body ?? {};
     if (!guildId) return res.status(400).json({ error: 'guild required' });
 
     const playlist = getPlaylistById(parseInt(req.params.id));
@@ -134,9 +150,9 @@ export function playlistRoutes(client) {
   });
 
   // POST /api/playlists/:id/import — bulk-import tracks from a YouTube playlist URL
-  // Body: { url: string }
+  // Body: { url: string }. Links that are already in the playlist are skipped.
   router.post('/:id/import', async (req, res) => {
-    const { url } = req.body;
+    const { url } = req.body ?? {};
     if (!url) return res.status(400).json({ error: 'url required' });
 
     const playlist = getPlaylistById(parseInt(req.params.id));
@@ -148,24 +164,11 @@ export function playlistRoutes(client) {
         return res.status(400).json({ error: 'No tracks found at that URL' });
       }
 
-      let added = 0;
-      for (const track of result.tracks) {
-        try {
-          addPlaylistTrack(playlist.id, {
-            title: track.title,
-            url: track.url,
-            duration_ms: track.durationMS,
-            thumbnail: track.thumbnail,
-          });
-          added++;
-        } catch {
-          /* skip duplicates / constraint errors */
-        }
-      }
-
+      const { added, skipped } = importPlaylistTracks(playlist.id, result.tracks);
       res.json({
         success: true,
         added,
+        skipped,
         total: result.tracks.length,
         playlistTitle: result.playlist?.title || null,
       });

@@ -6,13 +6,21 @@ import {
   createPlaylist,
   deletePlaylist,
   getDb,
+  getPlaylistById,
   getPlaylistTracks,
   resolvePlaylistByName,
   updatePlaylist,
 } from '../src/db/database.js';
 import { useDashboard } from './helpers/dashboard.js';
 import { useTempDatabase } from './helpers/database.js';
-import { fakeClient, fakeGuild, fakeInteraction, fakeMember, queues } from './helpers/fakes.js';
+import {
+  fakeClient,
+  fakeGuild,
+  fakeInteraction,
+  fakeMember,
+  fakeTrack,
+  queues,
+} from './helpers/fakes.js';
 
 vi.mock('discord-player', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -47,9 +55,12 @@ describe('finding a playlist by name', () => {
     expect(resolvePlaylistByName('Open', 'me').id).toBe(open.id);
   });
 
-  it('hides private ones made by others, except from a DJ', () => {
+  it('hides private ones made by others, except from a DJ of that server', () => {
     expect(resolvePlaylistByName('Secret', 'me')).toBeNull();
-    expect(resolvePlaylistByName('Secret', 'me', { djOverride: true }).id).toBe(secret.id);
+    const asDJ = (guildId) => resolvePlaylistByName('Secret', 'me', { djOverride: true, guildId });
+    expect(asDJ('1').id).toBe(secret.id);
+    expect(asDJ('2')).toBeNull();
+    expect(asDJ(undefined)).toBeNull();
   });
 
   it('leaves public ones out when only your own are asked for', () => {
@@ -96,11 +107,159 @@ describe('DELETE /api/playlists/:id/tracks/:trackId', () => {
     expect(titlesOf(playlist)).toEqual(['B']);
   });
 
-  it.fails('keeps a track that belongs to a different playlist', async () => {
+  it('keeps a track that belongs to a different playlist', async () => {
     const named = playlistWithTracks('me', 'Named in the address', '1', ['A']);
     const owner = playlistWithTracks('me', 'Owner of the track', '1', ['B']);
-    await remove(named, getPlaylistTracks(owner.id)[0]);
+    expect((await remove(named, getPlaylistTracks(owner.id)[0])).status).toBe(404);
     expect(titlesOf(owner)).toEqual(['B']);
+  });
+});
+
+describe('changing a playlist from the dashboard', () => {
+  const send = (method, path, body) => dashboard.request(`/api/playlists${path}`, { method, body });
+
+  it('renames, and refuses a taken or empty name without changing anything', async () => {
+    createPlaylist('web', 'Taken', null);
+    const { id } = createPlaylist('web', 'Before', null);
+
+    expect((await send('PUT', `/${id}`, { name: 'Taken', is_public: true })).status).toBe(409);
+    expect((await send('PUT', `/${id}`, { name: '  ' })).status).toBe(400);
+    expect((await send('PUT', `/${id}`, { name: 5 })).status).toBe(400);
+    expect(getPlaylistById(id)).toMatchObject({ name: 'Before', is_public: 0 });
+
+    const res = await send('PUT', `/${id}`, { name: 'After', is_public: true });
+    expect(await res.json()).toMatchObject({ name: 'After', is_public: 1 });
+  });
+
+  it('refuses requests without a body', async () => {
+    const { id } = createPlaylist('web', 'No body', null);
+    const calls = [
+      ['POST', ''],
+      ['PUT', `/${id}`],
+      ['POST', `/${id}/tracks`],
+      ['POST', `/${id}/play`],
+      ['POST', `/${id}/import`],
+    ];
+    for (const [method, path] of calls) expect((await send(method, path)).status).toBe(400);
+  });
+
+  it('lists track counts', async () => {
+    const { id } = playlistWithTracks('web', 'Counted', null, ['A', 'B']);
+    const found = (await (await send('GET', '')).json()).find((p) => p.id === id);
+    expect(found.trackCount).toBe(2);
+    expect(found).not.toHaveProperty('track_count');
+  });
+
+  it('allows the same track to be added by hand twice', async () => {
+    const playlist = createPlaylist('web', 'Twice', null);
+    const track = { title: 'A', url: 'https://example.com/A' };
+    await send('POST', `/${playlist.id}/tracks`, track);
+    await send('POST', `/${playlist.id}/tracks`, track);
+    expect(titlesOf(playlist)).toEqual(['A', 'A']);
+  });
+});
+
+describe('importing a playlist', () => {
+  const LINK = 'https://www.youtube.com/playlist?list=PL1';
+  const found = (titles) => ({
+    tracks: titles.map((t) => fakeTrack(t)),
+    playlist: { title: 'Mix' },
+  });
+
+  async function viaDashboard(playlist, titles) {
+    dashboard.client.player.search.mockResolvedValueOnce(found(titles));
+    return dashboard.request(`/api/playlists/${playlist.id}/import`, {
+      method: 'POST',
+      body: { url: LINK },
+    });
+  }
+
+  async function viaCommand(playlist, titles) {
+    const client = fakeClient();
+    client.player.search.mockResolvedValueOnce(found(titles));
+    const interaction = fakeInteraction({
+      client,
+      member: fakeMember({ id: playlist.owner_id, guild: fakeGuild('1') }),
+      subcommand: 'add',
+      options: { name: playlist.name, query: LINK },
+    });
+    await playlistCommand.execute(interaction);
+    return interaction.text();
+  }
+
+  /** Make the database refuse one title while `action` runs. */
+  async function refusing(title, action) {
+    getDb().exec(`CREATE TRIGGER refuse_track BEFORE INSERT ON playlist_tracks
+      WHEN NEW.title = '${title}' BEGIN SELECT RAISE(ABORT, 'refused by test'); END`);
+    try {
+      return await action();
+    } finally {
+      getDb().exec('DROP TRIGGER refuse_track');
+    }
+  }
+
+  it('skips links it already has, from the dashboard', async () => {
+    const playlist = playlistWithTracks('me', 'Import web', '1', ['A']);
+    const res = await viaDashboard(playlist, ['A', 'B', 'B', 'C']);
+    expect(await res.json()).toMatchObject({ added: 2, skipped: 2, total: 4 });
+    expect(titlesOf(playlist)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('skips links it already has, from Discord', async () => {
+    const playlist = playlistWithTracks('me', 'Import chat', '1', ['A']);
+    const text = await viaCommand(playlist, ['A', 'B']);
+    expect(text).toContain('Imported **1**');
+    expect(text).toContain('Skipped **1**');
+    expect(titlesOf(playlist)).toEqual(['A', 'B']);
+  });
+
+  it('reports a database error and adds nothing', async () => {
+    const playlist = playlistWithTracks('me', 'Import broken', '1', ['A']);
+    const res = await refusing('C', () => viaDashboard(playlist, ['B', 'C']));
+    expect(res.status).toBe(500);
+
+    const text = await refusing('C', () => viaCommand(playlist, ['B', 'C']));
+    expect(text).toContain('❌');
+    expect(text).not.toContain('refused by test');
+    expect(titlesOf(playlist)).toEqual(['A']);
+  });
+});
+
+describe('long lists in Discord', () => {
+  async function describeAs(user, subcommand, options) {
+    const member = fakeMember({ id: user, guild: fakeGuild('1') });
+    const interaction = fakeInteraction({ client: fakeClient(), member, subcommand, options });
+    await playlistCommand.execute(interaction);
+    return interaction.replies[0].embeds[0].data.description;
+  }
+
+  /** Every line is whole, and shown plus left out is everything. */
+  function expectCut(description, total, line) {
+    expect(description.length).toBeLessThanOrEqual(4096);
+    const lines = description.split('\n');
+    const left = Number(lines.pop().match(/^and (\d+) more$/)[1]);
+    for (const text of lines) expect(text).toMatch(line);
+    expect(lines.length + left).toBe(total);
+    // One more line would not have fitted.
+    expect(description.length + lines.at(-1).length + 1).toBeGreaterThan(4096);
+  }
+
+  it('cuts a playlist with too many tracks', async () => {
+    const titles = Array.from({ length: 150 }, (_, i) => `${i} `.padEnd(50, 'x'));
+    playlistWithTracks('long', 'Big', '1', titles);
+    expectCut(await describeAs('long', 'view', { name: 'Big' }), 150, /^\*\*\d+\.\*\* \d+ x+$/);
+  });
+
+  it('cuts a list with too many playlists', async () => {
+    for (let i = 0; i < 99; i++) createPlaylist('many', `${i} `.padEnd(50, 'y'), '1');
+    playlistWithTracks('many', 'z'.repeat(5000), '1', ['A', 'B']); // a name only the dashboard allows
+    expectCut(await describeAs('many', 'list'), 100, / — \d+ tracks$/);
+  });
+
+  it('shows short lists in full, with their track counts', async () => {
+    playlistWithTracks('few', 'Two', '1', ['A', 'B']);
+    expect(await describeAs('few', 'list')).toBe('**1.** 🔒 Two — 2 tracks');
+    expect(await describeAs('few', 'view', { name: 'Two' })).toBe('**1.** A\n**2.** B');
   });
 });
 
@@ -146,21 +305,36 @@ describe('/playlist used by a DJ', () => {
     expect(titlesOf(playlist)).toContain('Added at home');
   });
 
-  it.fails('cannot view a private playlist made in another server', async () => {
-    expect((await run('view', 'away')).text()).not.toContain('Original');
+  it('cannot view a private playlist made in another server', async () => {
+    const text = (await run('view', 'away')).text();
+    expect(text).toContain('not found');
+    expect(text).not.toContain('Original');
   });
 
-  it.fails('does not see a private playlist made in another server in the list', async () => {
+  it('does not see a private playlist made in another server in the list', async () => {
     expect((await run('list', 'away')).text()).not.toContain(NAME);
   });
 
-  it.fails('cannot play a private playlist made in another server', async () => {
-    await run('play', 'away');
+  it('cannot play a private playlist made in another server', async () => {
+    expect((await run('play', 'away')).text()).toContain('not found');
     expect(queues.has('away')).toBe(false);
   });
 
-  it.fails('cannot add to a private playlist made in another server', async () => {
+  it('cannot add to a private playlist made in another server', async () => {
     await add('away', 'Added from away');
     expect(titlesOf(playlist)).not.toContain('Added from away');
+  });
+
+  it('still sees public playlists and their own from anywhere in the list', async () => {
+    const shared = playlistWithTracks('dashboard', 'From the web', null, ['Web song']);
+    updatePlaylist(shared.id, { is_public: true });
+    playlistWithTracks('dj', 'My own', 'home', ['Own song']);
+
+    const list = (await run('list', 'away')).text();
+    expect(list).toContain('From the web');
+    expect(list).toContain('My own');
+
+    expect((await run('view', 'away', { name: 'From the web' })).text()).toContain('Web song');
+    expect((await run('view', 'away', { name: 'My own' })).text()).toContain('Own song');
   });
 });
