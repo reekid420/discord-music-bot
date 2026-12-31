@@ -11,7 +11,7 @@ Updated December 31, 2026, for commit `d2f2196`. Remove an entry in the same cha
 - **A refused link gets an unclear answer.** From the code. `/play` says "Something went wrong with that song", also when the link is not a real audio or video file. A clearer answer is being built.
 - **yt-dlp can keep running after a TikTok is skipped.** From the code. A fix is being built, together with one for TikTok playback on Node 26.
 - **Opening YouTube's HLS audio has no time limit.** From the code. A track can hang there. A limit is being built.
-- **`/playlist add` takes only the first track of a SoundCloud, Spotify or Apple Music playlist or album.** From the code. YouTube playlists are added completely.
+- **Apple Music playlists and albums are not found.** Seen in a local test on December 31, 2026. Apple changed its pages and discord-player cannot read them. Links to one song with `?i=` work.
 - **A failed track is not reported in Discord when the queue was started from the dashboard.** From the code. That queue has no text channel, and it stays that way when someone uses `/play` later. The log has the failure.
 
 ## Tools
@@ -35,5 +35,6 @@ Updated December 31, 2026, for commit `d2f2196`. Remove an entry in the same cha
 - `/extract` stops at 15 minutes of music or video, 720p, and the size Discord allows.
 - YouTube returns nothing for some explicit searches, even with cookies. `/play` tries SoundCloud then.
 - Spotify and Apple Music links play a matching SoundCloud track, which can be a different version.
-- A YouTube playlist stops at 100 tracks.
+- A YouTube playlist stops at 100 tracks, and so does a Spotify playlist without an API key. The bot does not say so.
+- `/playlist add` and the dashboard's import take at most 200 tracks at a time, always the first ones.
 - A livestream cannot be moved forward or back in the dashboard.

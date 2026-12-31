@@ -10,12 +10,12 @@ import {
   resolvePlaylistByName,
   getPlaylistTracks,
   addPlaylistTrack,
-  importPlaylistTracks,
   deletePlaylist,
   updatePlaylist,
 } from '../../db/database.js';
 import { truncate } from '../utils/formatters.js';
 import { queueOptions } from '../utils/queueOptions.js';
+import { importSearchResult, MAX_IMPORT } from '../player/importPlaylist.js';
 import { queueSavedTracks } from '../player/savedTracks.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
 
@@ -160,28 +160,33 @@ async function handleAdd(interaction) {
     try {
       const player = interaction.client.player;
 
-      // ── YouTube playlist URL → bulk import all tracks ──
-      if (isYouTubePlaylistUrl(query)) {
-        const result = await player.search(query, { searchEngine: QueryType.AUTO });
-        if (!result || !result.tracks.length) {
-          return interaction.followUp({ content: '❌ No tracks found in that YouTube playlist.' });
-        }
-        const { added, skipped } = importPlaylistTracks(playlist.id, result.tracks);
-        const plName = result.playlist?.title || 'YouTube Playlist';
-        const note = skipped ? ` Skipped **${skipped}** already in it.` : '';
-        return interaction.followUp(
-          `✅ Imported **${added}** tracks from **${plName}** into playlist **${name}**.${note}`
-        );
-      }
-
-      // ── Single track: a link, or words to search for ──
       const result = await player.search(query, {
         requestedBy: interaction.user,
         searchEngine: pickSearchEngine(query, QueryType),
       });
       if (!result || !result.tracks.length) {
-        return interaction.followUp({ content: '❌ No results found for that query.' });
+        return interaction.followUp({
+          content: isYouTubePlaylistUrl(query)
+            ? '❌ No tracks found in that YouTube playlist.'
+            : '❌ No results found for that query.',
+        });
       }
+
+      // ── A playlist or album → import all tracks ──
+      if (result.playlist) {
+        const { added, skipped, total, cut } = importSearchResult(playlist.id, result);
+        // Spotify titles can contain line breaks
+        const plName = result.playlist.title?.replace(/\s+/g, ' ').trim() || 'that playlist';
+        const skipNote = skipped ? ` Skipped **${skipped}** already in it.` : '';
+        const cutNote = cut
+          ? ` Only the first **${MAX_IMPORT}** of **${total}** tracks were read.`
+          : '';
+        return interaction.followUp(
+          `✅ Imported **${added}** tracks from **${plName}** into playlist **${name}**.${skipNote}${cutNote}`
+        );
+      }
+
+      // ── Single track: a link, or words to search for ──
       const track = result.tracks[0];
       addPlaylistTrack(playlist.id, {
         title: track.title,

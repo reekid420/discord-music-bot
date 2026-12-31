@@ -199,6 +199,86 @@ describe('importing a playlist', () => {
     }
   }
 
+  /** The same request from Discord and from the dashboard. Both give the reply as text. */
+  const ways = {
+    async Discord(playlist, query, result) {
+      const client = fakeClient();
+      client.player.search.mockResolvedValueOnce(result);
+      const member = fakeMember({ id: playlist.owner_id, guild: fakeGuild('1') });
+      const options = { name: playlist.name, query };
+      const interaction = fakeInteraction({ client, member, subcommand: 'add', options });
+      await playlistCommand.execute(interaction);
+      return interaction.text();
+    },
+    async dashboard(playlist, url, result) {
+      dashboard.client.player.search.mockResolvedValueOnce(result);
+      const path = `/api/playlists/${playlist.id}/import`;
+      return (await dashboard.request(path, { method: 'POST', body: { url } })).text();
+    },
+  };
+  const SET = 'https://soundcloud.com/artist/sets/mix';
+  const ALBUM = 'https://open.spotify.com/album/1NAmidJlEaVgA3MpcPFYGq';
+
+  describe.each(Object.entries(ways))('from %s', (from, add) => {
+    it.each([SET, ALBUM, 'https://music.apple.com/us/album/lover/1468058165'])(
+      'adds every track of %s',
+      async (link) => {
+        const playlist = playlistWithTracks('me', `All ${from} ${link}`, '1', ['A']);
+        const text = await add(playlist, link, found(['A', 'B', 'C']));
+        expect(titlesOf(playlist)).toEqual(['A', 'B', 'C']);
+        expect(text).toMatch(/Mix/);
+        expect(text).toMatch(
+          from === 'Discord' ? /\*\*2\*\*.*Skipped \*\*1\*\*/ : /"added":2,"skipped":1/
+        );
+      }
+    );
+
+    it('takes the first 200 tracks and says what it left out', async () => {
+      const titles = Array.from({ length: 228 }, (_, i) => `T${i}`);
+      const playlist = createPlaylist('me', `Cut ${from}`, '1');
+      const text = await add(playlist, SET, found(titles));
+      expect(titlesOf(playlist)).toEqual(titles.slice(0, 200));
+      expect(text).toMatch(from === 'Discord' ? /first \*\*200\*\* of \*\*228\*\*/ : /"cut":28\b/);
+    });
+
+    it('says nothing about a limit at exactly 200', async () => {
+      const titles = Array.from({ length: 200 }, (_, i) => `T${i}`);
+      const playlist = createPlaylist('me', `Full ${from}`, '1');
+      const text = await add(playlist, SET, found(titles));
+      expect(titlesOf(playlist)).toHaveLength(200);
+      expect(text).toMatch(from === 'Discord' ? /^(?!.*first)/ : /"cut":0\b/);
+    });
+
+    it('adds one track for a link that is not a playlist', async () => {
+      const playlist = createPlaylist('me', `One ${from}`, '1');
+      await add(playlist, 'https://soundcloud.com/artist/song', {
+        tracks: [fakeTrack('Match'), fakeTrack('Other')],
+        playlist: null,
+      });
+      expect(titlesOf(playlist)).toEqual(['Match']);
+    });
+
+    // Without an API key, Spotify's playlist tracks get an address that opens nothing
+    it('saves Spotify links that can be opened again', async () => {
+      const playlist = createPlaylist('me', `Spotify ${from}`, '1');
+      const track = (title, uid, id) =>
+        fakeTrack(title, {
+          url: `https://open.spotify.com/tracks/${uid}`,
+          metadata: { source: { uid, uri: `spotify:track:${id}` }, bridge: null },
+        });
+      const tracks = [
+        track('One', 'aa', '1BxfuPKGuaTgP7aM0Bbdwr'),
+        track('Again', 'bb', '1BxfuPKGuaTgP7aM0Bbdwr'),
+        track('Two', 'cc', '43rA71bccXFGD4C8GOpIlN'),
+      ];
+      await add(playlist, ALBUM, { tracks, playlist: { title: 'Album' } });
+      expect(getPlaylistTracks(playlist.id).map((t) => [t.title, t.url])).toEqual([
+        ['One', 'https://open.spotify.com/track/1BxfuPKGuaTgP7aM0Bbdwr'],
+        ['Two', 'https://open.spotify.com/track/43rA71bccXFGD4C8GOpIlN'],
+      ]);
+    });
+  });
+
   it('skips links it already has, from the dashboard', async () => {
     const playlist = playlistWithTracks('me', 'Import web', '1', ['A']);
     const res = await viaDashboard(playlist, ['A', 'B', 'B', 'C']);
