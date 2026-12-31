@@ -99,11 +99,13 @@ export function loginRoute(req, res) {
 
 /**
  * Logout route handler.
+ * @param {(token: string) => void} [onLogout] - called with the session that just ended
  */
-export function logoutRoute(req, res) {
+export function logoutRoute(req, res, onLogout) {
   const token = req.cookies?.[COOKIE_NAME];
   if (token) {
     deleteSession(token);
+    onLogout?.(token);
   }
   res.clearCookie(COOKIE_NAME);
   return res.json({ success: true });

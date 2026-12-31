@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { QueryType } from 'discord-player';
 import { pickSearchEngine } from '../../bot/utils/urlHelpers.js';
 import {
+  buildPlayerState,
   serializeTrack,
   getGuildQueue,
   resolveVoiceChannel,
@@ -22,7 +23,7 @@ export function playerRoutes(client) {
 
     try {
       const result = await client.player.search(query, {
-        searchEngine: QueryType.YOUTUBE_SEARCH,
+        searchEngine: pickSearchEngine(query, QueryType),
       });
       const tracks = (result.tracks || []).slice(0, 5).map(serializeTrack);
       res.json({ tracks });
@@ -37,26 +38,7 @@ export function playerRoutes(client) {
     const guildId = req.query.guild;
     if (!guildId) return res.status(400).json({ error: 'guild query param required' });
 
-    const queue = getGuildQueue(client, guildId);
-    if (!queue || !queue.currentTrack) {
-      return res.json({ active: false });
-    }
-
-    const progress = queue.node.getTimestamp();
-
-    res.json({
-      active: true,
-      currentTrack: serializeTrack(queue.currentTrack),
-      progress: {
-        current: progress?.current?.value || 0,
-        currentLabel: progress?.current?.label || '0:00',
-        total: progress?.total?.value || 0,
-        totalLabel: progress?.total?.label || '0:00',
-      },
-      volume: queue.node.volume,
-      paused: queue.node.isPaused(),
-      repeatMode: queue.repeatMode,
-    });
+    res.json(buildPlayerState(client, guildId));
   });
 
   // POST /api/player/play — play by query
@@ -164,6 +146,7 @@ export function playerRoutes(client) {
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
     queue.delete();
+    client.io.emitState(guildId);
     res.json({ success: true });
   });
 

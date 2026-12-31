@@ -70,26 +70,51 @@ export function queueNodeDefaults(guildId) {
 }
 
 /**
- * Emit full player state for a guild room.
+ * Whether a track is a livestream. Our yt-dlp extractor leaves `track.live` unset, but keeps
+ * yt-dlp's own answer in `track.raw`.
+ * @param {import('discord-player').Track} track
+ */
+function isLiveTrack(track) {
+  return Boolean(track.live || track.raw?.is_live || track.raw?.live_status === 'is_live');
+}
+
+/**
+ * Everything the dashboard shows about a server's player. The REST route and the live
+ * updates both send this, so a page can replace its state with either one.
+ * @param {import('discord.js').Client} client
+ * @param {string} guildId
+ */
+export function buildPlayerState(client, guildId) {
+  const queue = getGuildQueue(client, guildId);
+  if (!queue?.currentTrack) {
+    return { guildId, active: false, queue: serializeQueue(queue) };
+  }
+
+  const progress = queue.node.getTimestamp();
+  return {
+    guildId,
+    active: true,
+    currentTrack: serializeTrack(queue.currentTrack),
+    isLive: isLiveTrack(queue.currentTrack),
+    progress: {
+      current: progress?.current?.value || 0,
+      currentLabel: progress?.current?.label || '0:00',
+      total: progress?.total?.value || 0,
+      totalLabel: progress?.total?.label || '0:00',
+    },
+    queue: serializeQueue(queue),
+    volume: queue.node.volume,
+    paused: queue.node.isPaused(),
+    repeatMode: queue.repeatMode,
+  };
+}
+
+/**
+ * Send the player state to every dashboard watching a guild.
  * @param {import('discord.js').Client} client
  * @param {import('socket.io').Server} io
  * @param {string} guildId
  */
 export function emitPlayerState(client, io, guildId) {
-  const queue = getGuildQueue(client, guildId);
-
-  if (!queue) {
-    io.to(`guild:${guildId}`).emit('playerState', { guildId, active: false });
-    return;
-  }
-
-  io.to(`guild:${guildId}`).emit('playerState', {
-    guildId,
-    active: true,
-    currentTrack: queue.currentTrack ? serializeTrack(queue.currentTrack) : null,
-    queue: serializeQueue(queue),
-    volume: queue.node.volume,
-    paused: queue.node.isPaused(),
-    repeatMode: queue.repeatMode,
-  });
+  io.to(`guild:${guildId}`).emit('playerState', buildPlayerState(client, guildId));
 }
