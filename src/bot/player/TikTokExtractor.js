@@ -13,7 +13,8 @@ const LOOKUP_TTL_MS = 60 * 60_000;
 const MAX_CACHED = 100;
 
 function ytdlpOptions(extra = {}) {
-  const opts = { noWarnings: true, ...extra };
+  // Without 'generic', a link that leaves TikTok is not opened as an unknown website
+  const opts = { noWarnings: true, useExtractors: 'default,-generic', ...extra };
   if (COOKIES_FILE) opts.cookies = COOKIES_FILE; // yt-dlp flag: --cookies
   return opts;
 }
