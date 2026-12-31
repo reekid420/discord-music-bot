@@ -1,237 +1,104 @@
-# Commands Reference
+# Commands
 
-All 15 slash commands, their permission requirements, and usage notes.
+What the 17 slash commands do. [CONTRACT](CONTRACT.md#slash-commands) has the table of who may use each one.
 
-## Permission Tiers
+## Playing music
 
-1. **Admin** — Discord `ADMINISTRATOR` permission (always full access)
-2. **DJ** — `Manage Channels` permission, or the guild's configured DJ role (set via `/settings`)
-3. **Anyone in VC** — any member currently in a voice channel
-4. **Anyone** — no voice channel required
+### /play
 
----
+Give it a link or some words. It joins your voice channel and starts, or adds to the queue.
 
-## Playback
+It accepts:
 
-### `/play <query>`
+- words, which search YouTube and then SoundCloud if YouTube finds nothing
+- YouTube videos and playlists, up to 100 tracks
+- SoundCloud links
+- Spotify track, album and playlist links; the audio comes from SoundCloud
+- TikTok videos, short links and sound pages; a sound page adds up to 3 videos
 
-**Who:** Anyone in VC
+It does not take a file. Use the dashboard's [upload page](dashboard.md#upload) for that.
 
-Accepts: YouTube URL (incl. playlists), SoundCloud URL, Spotify track/album/playlist URL, TikTok video URL (regular, `vt.`/`vm.`/`/t/` short links, and `/music/…` sound-share pages — sound pages queue the top 3 videos using that sound), plain search text, or a file attachment. Joins your voice channel automatically. If the queue is empty, playback starts immediately.
+### /pause and /resume
 
-### `/pause`
+Pause and continue. Anyone in the bot's channel can use them.
 
-**Who:** Anyone in VC
+### /nowplaying
 
-Pauses the current track.
+Shows the track, a progress bar, the volume, the loop mode and who asked for it.
 
-### `/resume`
+### /queue
 
-**Who:** Anyone in VC
+Shows 10 tracks per page with title and length.
 
-Resumes paused playback.
+### /lyrics
 
-### `/nowplaying`
-
-**Who:** Anyone
-
-Displays an embed showing the current track, a text progress bar, volume, loop mode, and who requested it.
-
-### `/queue [page]`
-
-**Who:** Anyone
-
-Paginated queue display (10 tracks per page). Shows position, title, duration, and requester.
-
----
+Finds lyrics on [lrclib.net](https://lrclib.net) for the current track or for the song you name. "Artist - Title" gives the best match. Long lyrics are cut at 4,000 characters.
 
 ## Skipping
 
-### `/voteskip`
+### /skip
 
-**Who:** Anyone in VC
+A DJ skips at once. For everyone else it counts as a vote.
 
-Casts a vote to skip the current track. See [Vote-Skip System](#vote-skip-system) below for full behaviour.
+### /voteskip
 
-### `/skip`
+Adds your vote.
 
-**Who:** DJ or Admin
+- Votes needed: the number of people in the channel times the server's threshold, rounded up. The default threshold is 51%.
+- If you are the only person there, it skips at once.
+- You can vote once.
+- If someone leaves, their vote goes and the number needed is worked out again. That alone can cause the skip.
+- A vote ends after 60 seconds.
+- Votes for the previous track do not count for the next one.
 
-Force-skips the current track immediately, bypassing the vote system. If a regular user runs this command, it redirects to `/voteskip` logic automatically.
+## Managing the queue
 
----
+| Command | What it does |
+| --- | --- |
+| `/stop` | Stops, clears the queue and leaves. `/replay` can bring the queue back |
+| `/volume` | Sets the volume from 1 to 100 |
+| `/loop` | `off`, `track` or `queue` |
+| `/shuffle` | Mixes the waiting tracks |
+| `/remove` | Removes the track at that position. 1 is the next track |
+| `/replay` | Loads the last queue, also after a restart. It adds to a queue that is already playing |
 
-## Queue Management
-
-### `/stop`
-
-**Who:** DJ or Admin
-
-Stops playback, clears the entire queue, and disconnects the bot from voice.
-
-### `/volume <1-100>`
-
-**Who:** DJ or Admin
-
-Sets playback volume.
-
-### `/loop <off|track|queue>`
-
-**Who:** DJ or Admin
-
-Toggles loop mode:
-
-- `off` — no looping
-- `track` — repeat the current track forever
-- `queue` — replay the whole queue when it ends
-
-### `/shuffle`
-
-**Who:** DJ or Admin
-
-Randomly shuffles the order of tracks currently in the queue.
-
-### `/remove <position>`
-
-**Who:** Owner of the track, or DJ
-
-Removes the track at the given queue position. Position `1` is the next track up. Users may always remove their own queued tracks; a DJ can remove anyone's.
-
----
+`/replay` tries to continue the interrupted track where it stopped. The saved position is often old. [Saved queues](architecture.md#saved-queues) explains why.
 
 ## Playlists
 
-All playlist subcommands are available to anyone. Ownership rules apply for delete/share.
+| Command | What it does | On which playlists |
+| --- | --- | --- |
+| `/playlist create <name>` | Makes an empty playlist. A name has at most 50 characters | |
+| `/playlist add <name> [query]` | Adds the current track, a search result or a whole YouTube playlist | Yours. DJs: any |
+| `/playlist play <name>` | Adds all its tracks to the queue | Yours, then public ones. DJs: any |
+| `/playlist view <name>` | Shows its track titles | Yours, then public ones. DJs: any |
+| `/playlist list` | Lists playlists with their number of tracks | Yours. DJs: all |
+| `/playlist share <name>` | Switches it between private and public | Yours |
+| `/playlist delete <name>` | Deletes it | Yours |
 
-### `/playlist create <name>`
+A public playlist can be used in every server the bot is in. Playlists made in the dashboard are always public.
 
-Creates a new named playlist owned by you.
+## Downloading
 
-### `/playlist add <name> [query]`
+### /extract
 
-Adds a track to a playlist. If no query is given, adds the currently playing track.
+Downloads a track and sends you the file in a private message. Without `url` it takes the current track.
 
-### `/playlist play <name>`
+- Formats: `mp4` (default), `webm` and `mkv` for video; `mp3`, `aac`, `ogg`, `wav` and `flac` for audio.
+- The bot refuses files over 25 MB. Discord's own limit is [20 MiB by default](https://docs.discord.com/developers/reference#uploading-files), so a file between the two probably fails when it is sent.
+- `mp3`, `aac` and `ogg` give the smallest files.
+- You must allow private messages from server members.
+- Spotify links do not work here. yt-dlp refuses them because of copy protection.
 
-Enqueues all tracks from the named playlist into the bot's queue. You must be in a voice channel.
+## Server settings
 
-### `/playlist list`
+`/settings <key> <value>` is for administrators.
 
-Lists your playlists (and any server-wide public playlists).
+| Key | Value | Default |
+| --- | --- | --- |
+| DJ Role (`dj_role`) | A role mention, a role id or `none` | none |
+| Vote-skip Threshold (`vote_threshold`) | 1 to 100 percent | 51 |
+| Auto-leave Timeout (`auto_leave`) | 0 to 3600 seconds. See the [limit](architecture.md#leaving-an-empty-channel) | 300 |
+| Default Volume (`default_volume`) | 1 to 100, for new queues | 80 |
 
-### `/playlist view <name>`
-
-Shows all tracks in the named playlist with their URLs and durations.
-
-### `/playlist delete <name>`
-
-Deletes the playlist. Owner only.
-
-### `/playlist share <name>`
-
-Toggles the playlist between private (you only) and public (server-wide, anyone can play it).
-
----
-
-## Server Configuration
-
-### `/settings <key> <value>`
-
-**Who:** Admin only
-
-Configures bot behaviour for the current server. Changes persist in the database.
-
-| Key              | Accepted Value                   | Description                                                     |
-| ---------------- | -------------------------------- | --------------------------------------------------------------- |
-| `dj_role`        | Role mention, role ID, or `none` | Sets (or clears) the DJ role                                    |
-| `vote_threshold` | `1`–`100` (percentage)           | Required votes to skip (default: `51`)                          |
-| `auto_leave`     | `0`–`3600` (seconds)             | How long to wait in an empty VC before leaving (default: `300`) |
-| `default_volume` | `1`–`100`                        | Default volume for new queues (default: `80`)                   |
-
-**Examples:**
-
-```
-/settings dj_role @DJ
-/settings vote_threshold 60
-/settings auto_leave 120
-/settings default_volume 70
-/settings dj_role none
-```
-
----
-
-## Utility
-
-### `/lyrics [query]`
-
-**Who:** Anyone
-
-Shows lyrics for the current track (or a search). Powered by [lrclib.net](https://lrclib.net) — no API key required. YouTube title noise like "(Official Video)" is stripped automatically for better matches.
-
-### `/replay`
-
-**Who:** Anyone in VC
-
-Restores the last queue for this server — survives bot restarts and `/stop`. The interrupted track resumes near where it left off when the source allows seeking.
-
-> Queues are snapshotted to SQLite on every change. A queue that finishes naturally clears its snapshot; stopping manually keeps it for recovery.
-
-### `/extract [url] [format]`
-
-**Who:** Anyone
-
-Downloads a track from any supported source and sends it directly to your DMs as a file.
-
-| Option   | Required            | Description                                                                                                          |
-| -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `url`    | No                  | YouTube, SoundCloud, Spotify, TikTok, or any yt-dlp-supported URL. If omitted, extracts the currently-playing track. |
-| `format` | No (default: `mp4`) | Output container — see table below.                                                                                  |
-
-**Supported formats:**
-
-| Format | Type  | Notes                |
-| ------ | ----- | -------------------- |
-| `mp4`  | Video | Default              |
-| `mp3`  | Audio |                      |
-| `wav`  | Audio | Lossless, large      |
-| `flac` | Audio | Lossless, compressed |
-| `aac`  | Audio |                      |
-| `ogg`  | Audio |                      |
-| `webm` | Video |                      |
-| `mkv`  | Video |                      |
-
-> **Note:** Discord's 25 MB upload limit applies to non-boosted servers. For long videos, use an audio format (`mp3`, `aac`, or `flac`) to stay under the limit.
-
-**Examples:**
-
-```
-/extract url:https://www.youtube.com/watch?v=dQw4w9WgXcQ
-/extract url:https://www.tiktok.com/@user/video/123 format:mp3
-/extract format:flac
-```
-
----
-
-## Vote-Skip System
-
-Votes are tracked per-guild in memory with a 60-second expiry.
-
-**Required votes:** `Math.ceil(eligibleVCMembers × threshold)` — minimum 1.
-
-**Full flow:**
-
-1. User calls `/voteskip` — must be in the bot's VC
-2. If they are the only non-bot member → instant skip (no vote needed)
-3. Vote is added to a `Set<userId>` for this guild
-4. If votes ≥ required → skip fires, Set is cleared
-5. Otherwise bot replies with progress: `(2/3 votes needed)`
-
-**Edge cases:**
-
-| Scenario                          | Behaviour                                                    |
-| --------------------------------- | ------------------------------------------------------------ |
-| User votes twice                  | "Already voted" reply; second vote ignored                   |
-| Song changes while vote is active | Vote state is cleared; new song starts fresh                 |
-| Voter leaves VC mid-vote          | Their vote is removed; threshold recalculated; may auto-skip |
-| 60 seconds pass with no result    | Vote expires, Set is cleared                                 |
-| Bot disconnects or queue empties  | Vote state is cleared                                        |
+For example, `/settings key:DJ Role value:@DJ`.

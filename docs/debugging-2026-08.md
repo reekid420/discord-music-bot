@@ -1,7 +1,13 @@
-# Changelog — Groove (DJ-Miyabi) Discord Music Bot
+# Debugging history, August 2026
 
-All changes made during the Aug 22–23, 2026 debugging session. Uncommitted as of
-this writing (`git status` shows 6 modified + 2 new files).
+Notes from the debugging sessions of August 22 and 23, 2026, kept as they were written. They explain why some odd-looking code exists. For what changed, see the [changelog](../CHANGELOG.md).
+
+Some of it is out of date:
+
+- Everything here has been committed since. `scripts/test-music-resolve.mjs` is gone, and this file was called `CHANGELOG.md` and later `CHANGELOG-2026-08.md`.
+- The TikTok sound lookup checks up to 5 videos now. Section 1 of the first session says 10.
+- The ffmpeg note describes the versions of that time. [Architecture](architecture.md#ffmpeg) has how it works now.
+- Session 3 was committed on November 11, 2026.
 
 ---
 

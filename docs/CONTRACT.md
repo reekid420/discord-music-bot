@@ -1,0 +1,228 @@
+# Code contract
+
+What the parts of DJ Miyabi agree on. Change this page in the same commit as the code.
+
+- [Who owns what](#who-owns-what)
+- [Signing in](#signing-in)
+- [REST routes](#rest-routes)
+- [Socket.io events](#socketio-events)
+- [Track object](#track-object)
+- [Database tables](#database-tables)
+- [Environment variables](#environment-variables)
+- [Slash commands](#slash-commands)
+
+## Who owns what
+
+| Part | File |
+| --- | --- |
+| Start order, required settings, loading commands and events | `src/bot/index.js` |
+| Registering commands with Discord | `src/bot/deploy-commands.js` |
+| One slash command each | `src/bot/commands/*.js` |
+| Running a command and catching its errors | `src/bot/events/interactionCreate.js` |
+| Leaving an empty channel, dropping votes of people who leave | `src/bot/events/voiceStateUpdate.js` |
+| Bot status text | `src/bot/events/ready.js` |
+| Player, extractor order, player events | `src/bot/player/setup.js` |
+| YouTube | `src/bot/player/YoutubeDlpExtractor.js` |
+| TikTok | `src/bot/player/TikTokExtractor.js` |
+| Track object | `src/bot/utils/trackDto.js` |
+| DJ and voice channel checks | `src/bot/utils/permissions.js` |
+| Vote skip | `src/bot/utils/voteSkip.js` |
+| Saved queues | `src/bot/utils/queuePersist.js` |
+| Choosing a search engine, playlist links | `src/bot/utils/urlHelpers.js` |
+| Retrying on SoundCloud | `src/bot/utils/searchFallback.js` |
+| Lyrics lookup | `src/bot/utils/lyrics.js` |
+| Durations, progress bar, safe thumbnails | `src/bot/utils/formatters.js` |
+| `logs/verbose.log` | `src/bot/utils/logger.js` |
+| Tables | `src/db/schema.sql` |
+| All database access | `src/db/database.js` |
+| Express, Socket.io, bot events to the browser | `src/web/server.js` |
+| Login, sessions, login limit | `src/web/middleware/auth.js` |
+| Queue output, voice channel choice, player state | `src/web/helpers.js` |
+| REST routes | `src/web/routes/*.js` |
+| Dashboard page | `src/web/public/` |
+
+## Signing in
+
+`POST /api/login` checks the password and sets the cookie `miyabi_session`. The cookie is `httpOnly` and `sameSite=lax`, and lasts 24 hours. It is `secure` only when `DASHBOARD_SECURE_COOKIES=1`. Sessions are in the `sessions` table.
+
+After 10 failed logins from one address within 15 minutes, login answers 429 with a `Retry-After` header.
+
+`/api/login` and `/api/logout` work without a session. Every other path under `/api` answers 401 `{"error":"Not authenticated"}` without one. Everyone who signs in has the same rights in every server the bot is in.
+
+## REST routes
+
+Bodies are JSON unless noted. Errors look like `{"error":"<text>"}`. `guild` is a Discord server id.
+
+These hold for every route:
+
+- An unhandled error answers 500 `Internal server error`. A `POST` or `PUT` whose handler reads a body gets this when no body is sent. `/api/login` is the exception and answers 401.
+- An unknown `GET` path answers with the dashboard page, even under `/api`. Other unknown methods answer Express's own 404 page.
+
+### Login
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /api/login` | `{password}` | `{success:true}` and the cookie | 401 wrong password, 429 too many tries, 503 no password set |
+| `POST /api/logout` | none | `{success:true}` | |
+
+### Servers and player
+
+| Method and path | Body or query | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/guilds` | | `[{id, name, icon, memberCount}]` | |
+| `GET /api/player` | `?guild` | `{active:false}`, or `{active:true, currentTrack, progress, volume, paused, repeatMode}` | 400 no guild |
+| `GET /api/player/search` | `?query` | `{tracks}`, at most 5, YouTube only | 400 no query, 500 |
+| `POST /api/player/play` | `{guild, query}` | `{success, track, isPlaylist, trackCount?}` | 400 field missing or no voice channel, 404 unknown guild, 500 |
+| `POST /api/player/seek` | `{guild, position}` in ms | `{success, position}` | 404 nothing playing, 500 |
+| `POST /api/player/skip` | `{guild}` | `{success}` | 404 no queue |
+| `POST /api/player/pause` | `{guild}` | `{success}` | 404 no queue |
+| `POST /api/player/resume` | `{guild}` | `{success}` | 404 no queue |
+| `POST /api/player/stop` | `{guild}` | `{success}` | 404 no queue |
+| `POST /api/player/loop` | `{guild, mode}`: 0 off, 1 track, 2 queue | `{success, mode}` | 400 other mode, 404 no queue |
+| `POST /api/player/volume` | `{guild, volume}` | `{success, volume}` | 404 no queue |
+
+- `progress` is `{current, currentLabel, total, totalLabel}`, with times in ms and labels like `1:23`.
+- In the `play` answer, `track` is the title of the track or playlist.
+- Volume is held between 1 and 100. A missing, unreadable or zero volume becomes 80.
+- Playing from the dashboard uses the bot's voice channel. If it is in none, it takes the first channel with a person in it.
+
+### Queue
+
+Positions start at 1, and 1 is the next track.
+
+| Method and path | Body or query | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/queue` | `?guild` | `{tracks}`, empty when nothing is queued | 400 no guild |
+| `DELETE /api/queue/:position` | `?guild` | `{success}` | 400 bad position, 404 no queue |
+| `POST /api/queue/shuffle` | `{guild}` | `{success}` | 404 no queue |
+| `POST /api/queue/move` | `{guild, from, to}` | `{success}` | 400 bad position, 404 no queue |
+
+`move` swaps the two tracks. The ones between them stay where they are. The dashboard has no button for it.
+
+### Playlists
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/playlists` | | Playlist rows, each with `trackCount` | |
+| `GET /api/playlists/:id` | | The row with `tracks` | 404 |
+| `POST /api/playlists` | `{name, ownerId, guildId?, is_public?}` | The new row | 400 field missing, 409 the owner has that name already |
+| `PUT /api/playlists/:id` | `{name?, is_public?}` | The changed row | 404, 500 if the name is taken |
+| `DELETE /api/playlists/:id` | | `{success}` | 404 |
+| `POST /api/playlists/:id/tracks` | `{title, url, duration_ms?, thumbnail?}` | `{success, trackCount}` | 400 field missing, 404 |
+| `DELETE /api/playlists/:id/tracks/:trackId` | | `{success}`, even if there is no such track | |
+| `POST /api/playlists/:id/play` | `{guild}` | `{success, added, total}` | 400 no guild, empty playlist or no voice channel, 404 |
+| `POST /api/playlists/:id/import` | `{url}` | `{success, added, total, playlistTitle}` | 400 no url or no tracks found, 404, 500 |
+
+The dashboard sends `dashboard` as `ownerId` and makes its playlists public, so slash commands can find them.
+
+### Uploads
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/upload` | | Rows from `local_files` | |
+| `POST /api/upload` | Multipart field `file` | The new row | 400 no file, wrong field or not audio, 413 over 100 MB, 500 file type not allowed |
+| `POST /api/upload/:id/play` | `{guild}` | `{success, title}` | 400 no guild or no voice channel, 404, 500 |
+| `DELETE /api/upload/:id` | | `{success}` | 400 file is outside the uploads folder, 404 |
+
+Allowed file types: `.mp3`, `.flac`, `.wav`, `.ogg`, `.m4a`, `.opus`, `.webm`. The server also reads the file and refuses it if it finds no audio.
+
+### Settings
+
+| Method and path | Body or query | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/settings` | `?guild` | `{settings, roles:[{id, name, color}]}` | 400 no guild |
+| `POST /api/settings` | `{guild, dj_role_id?, vote_threshold?, auto_leave_s?, default_volume?}` | The changed row | 400 no guild |
+
+`vote_threshold` is a fraction here, such as `0.51`. The slash command takes a percentage. This route does not check ranges; `/settings` does.
+
+## Socket.io events
+
+The handshake checks the same session cookie and fails with `unauthorized` without it. Each server has a room called `guild:<id>`.
+
+| Event | Direction | Data | When |
+| --- | --- | --- | --- |
+| `selectGuild` | Browser to server | The guild id as a string of digits | The user picks a server. The socket joins its room |
+| `playerState` | Server to browser | `{guildId, active, currentTrack, queue, volume, paused, repeatMode}`, or `{guildId, active:false}` | After `selectGuild`, and after pause, resume, loop or volume from the dashboard. It goes to the whole room |
+| `trackStart` | Server to browser | `{guildId, track, queue}` | A track starts |
+| `queueUpdate` | Server to browser | `{guildId, queue}` | Tracks are added, a track is skipped, the queue ends, or the dashboard removes, shuffles or moves |
+| `playerDisconnect` | Server to browser | `{guildId}` | The bot leaves voice |
+
+- `playerState` has no `progress`. Only `GET /api/player` has it.
+- The track in `trackStart` has no `durationMs`. It is built by hand in `src/bot/player/setup.js`.
+- `/remove`, `/shuffle`, `/pause`, `/resume`, `/loop` and `/volume` send no event.
+
+Inside the process, `src/bot/player/setup.js` emits these on the Discord client, and `src/web/server.js` listens:
+
+| Event | Arguments |
+| --- | --- |
+| `playerTrackStart` | `guildId, track, queue` |
+| `playerQueueUpdate` | `guildId, queue` |
+| `playerDisconnect` | `guildId` |
+
+## Track object
+
+`serializeTrack` in `src/bot/utils/trackDto.js` returns:
+
+| Field | Meaning |
+| --- | --- |
+| `title` | Title |
+| `artist` | Artist or channel |
+| `duration` | Text such as `3:45` |
+| `durationMs` | Length in ms |
+| `thumbnail` | Picture address |
+| `url` | Page address |
+| `requestedBy` | Discord tag, or `Unknown`. Tracks played from the dashboard have no requester |
+
+Tracks in a queue also have `position`, starting at 1.
+
+## Database tables
+
+One SQLite file in WAL mode. [`src/db/schema.sql`](../src/db/schema.sql) has the full definitions. Times are Unix seconds.
+
+| Table | Holds | Notes |
+| --- | --- | --- |
+| `guild_settings` | `guild_id`, `dj_role_id`, `vote_threshold`, `auto_leave_s`, `default_volume`, `created_at` | Defaults: 0.51, 300, 80. Reading a server's settings creates its row |
+| `playlists` | `id`, `owner_id`, `guild_id`, `name`, `is_public`, `created_at` | One owner cannot use a name twice |
+| `playlist_tracks` | `id`, `playlist_id`, `title`, `url`, `duration_ms`, `thumbnail`, `track_order`, `added_at` | Deleted with the playlist. The same track can be in it twice |
+| `local_files` | `id`, `filename`, `filepath`, `title`, `duration_ms`, `uploaded_at` | `filepath` is an absolute path |
+| `sessions` | `token`, `created_at`, `expires_at` | Dashboard sign-ins. Never print these rows |
+| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume}`, with `position` in ms |
+
+## Environment variables
+
+They come from `.env`. [`.env.example`](../.env.example) is the template.
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | Required | Bot token |
+| `CLIENT_ID` | Required | Discord application id |
+| `DASHBOARD_PASSWORD` | Required | Dashboard password |
+| `GUILD_ID` | none | Registers commands for this server only. The running bot does not read it |
+| `DASHBOARD_PORT` | `3000` | Dashboard port |
+| `DASHBOARD_SECURE_COOKIES` | off | Set to `1` when the dashboard is served over HTTPS |
+| `DB_PATH` | `./data/miyabi.db` | Database file |
+| `UPLOADS_DIR` | `./uploads` | Uploaded audio |
+| `YOUTUBE_COOKIES_FILE` | none | Netscape cookie file for YouTube |
+| `TIKTOK_COOKIES_FILE` | none | Netscape cookie file for age-restricted TikToks |
+| `FFMPEG_BIN` | `ffmpeg` | ffmpeg for `/extract`. The systemd unit sets it. [Architecture](architecture.md#ffmpeg) explains playback |
+
+The bot exits with status 1 when a required one is missing.
+
+## Slash commands
+
+[Commands](commands.md) explains what each one does. The checks are in the command files and `src/bot/utils/permissions.js`.
+
+| Who | Commands |
+| --- | --- |
+| Anyone | `/nowplaying`, `/queue [page]`, `/lyrics [query]`, `/extract [url] [format]`, `/playlist` except `play` |
+| Anyone in a voice channel | `/play <query>`, `/playlist play <name>` |
+| In the bot's voice channel | `/pause`, `/resume`, `/voteskip`, `/skip`, `/replay`, `/remove <position>` |
+| DJ in the bot's voice channel | `/stop`, `/volume <1-100>`, `/loop <off\|track\|queue>`, `/shuffle` |
+| Administrator | `/settings <key> <value>` |
+
+- When the bot is in no channel, any voice channel counts as the bot's channel.
+- A DJ has Administrator, Manage Channels, or the role set with `/settings dj_role`.
+- `/skip` from someone who is not a DJ counts as a vote.
+- `/remove` works on your own tracks. A DJ can remove any track.
+- `/settings` relies on Discord's default permission for the command. A server admin can change who may use it in Discord's own settings.
+- `/playlist delete` and `/playlist share` are for the owner of the playlist.

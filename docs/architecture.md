@@ -1,253 +1,117 @@
 # Architecture
 
-Technical overview of the DJ Miyabi codebase — structure, design decisions, database schema, and developer notes.
+How DJ Miyabi is put together and why. [CONTRACT.md](CONTRACT.md) has the exact routes, events, tables and settings, and lists [which file owns what](CONTRACT.md#who-owns-what).
 
----
+## One process
 
-## Process Model
-
-The bot and web dashboard run **in a single Node.js process**, sharing memory. They communicate via Node's built-in `EventEmitter` on the `client` object.
+The bot and the dashboard run in one Node.js process. They share memory and one SQLite file.
 
 ```
-┌───────────────────────────────────────────────────────────────────┐
-│                     Single Node.js Process                        │
-│                                                                   │
-│  ┌─────────────┐    ┌──────────────────┐      ┌───────────────┐   │
-│  │ discord.js  │───▶│ discord-player   │      │ better-sqlite │   │
-│  │   Client    │    │ (audio engine)   │      │    (SQLite)   │   │
-│  └──────┬──────┘    └──────────────────┘      └───────┬───────┘   │
-│         │ EventEmitter bridge                         │           │
-│  ┌──────▼─────────────────────────────────────────────▼───────┐   │
-│  │              Express + Socket.io Server                    │   │
-│  └────────────────────────────────────────────────────────────┘   │
-└─────────┴──────────────────────────────────────┴──────────────────┘
-          │ WebSocket (discord.js)               │ HTTP + WS
-          ▼                                      ▼
-  ┌───────────────┐                    ┌──────────────────┐
-  │Discord Gateway│                    │ Browser Dashboard│
-  │  (external)   │                    │   (user browser) │
-  └───────────────┘                    └──────────────────┘
+Discord gateway                      Browser
+      │                                 │ HTTP and Socket.io
+┌─────▼───────┐   client events   ┌─────▼────────────────┐
+│ discord.js  ├──────────────────▶│ Express + Socket.io  │
+│ and player  │◀──────────────────┤ routes               │
+└─────┬───────┘   direct calls    └─────┬────────────────┘
+      └──────────────┬──────────────────┘
+              ┌──────▼──────┐
+              │   SQLite    │
+              └─────────────┘
 ```
 
-**Event bridge flow:**
+1. `discord-player` reports that a track started or the queue changed.
+2. `src/bot/player/setup.js` saves the queue and emits an event on the Discord client.
+3. `src/web/server.js` hears it and sends it to the browsers watching that server.
 
-1. `discord-player` events fire in the bot
-2. `player/setup.js` re-emits them on `client` (`playerTrackStart`, `playerQueueUpdate`, `playerDisconnect`)
-3. `web/server.js` listens for those events and forwards them to Socket.io guild rooms
+Routes go the other way by calling the player directly. This needs no message broker, which suits a bot for a few servers. The cost is that a crash or restart takes both parts down.
 
-This avoids needing Redis or a message broker for a typical 1–5 server deployment, while keeping the coupling clean enough to split later.
+## Starting up
 
----
+`src/bot/index.js` works in this order:
 
-## Project Structure
+1. Check the required environment variables. Exit with status 1 if one is missing.
+2. Open the database and run `schema.sql`.
+3. Create the player and register the extractors.
+4. Load every file in `src/bot/commands/` and `src/bot/events/`.
+5. Start the dashboard.
+6. Log in to Discord. If that fails, exit with status 1 so systemd tries again.
 
-```
-discord-music-bot/
-├── src/
-│   ├── bot/
-│   │   ├── index.js                # Entry point: env validation, DB init, player setup, boot
-│   │   ├── deploy-commands.js      # One-shot: registers slash commands with Discord API
-│   │   ├── commands/               # One file per slash command (17 total, incl. lyrics, replay)
-│   │   ├── events/
-│   │   │   ├── ready.js            # Sets bot activity status on login
-│   │   │   ├── interactionCreate.js# Dispatches slash commands to handlers
-│   │   │   └── voiceStateUpdate.js # Removes votes when users leave VC; auto_leave_s timer
-│   │   ├── player/
-│   │   │   ├── setup.js            # Creates Player, registers extractors, wires player events,
-│   │   │   │                       #   and captures queue snapshots for /replay
-│   │   │   ├── YoutubeDlpExtractor.js # YouTube search/video/playlist via yt-dlp (cookies + pacing)
-│   │   │   └── TikTokExtractor.js  # Custom extractor: yt-dlp + embed-page resolution for sound URLs
-│   │   └── utils/
-│   │       ├── voteSkip.js         # Vote-skip state machine (per-guild Map)
-│   │       ├── queuePersist.js     # Queue snapshot capture/clear (SQLite-backed)
-│   │       ├── trackDto.js         # Canonical plain-object track shape (shared bot + web)
-│   │       ├── lyrics.js           # lrclib.net lookup + YouTube title cleanup
-│   │       ├── permissions.js      # isDJ(), getMemberVoiceChannel(), isInSameVC()
-│   │       ├── formatters.js       # Duration/progress bar, truncate, safeEmbedUrl()
-│   │       └── logger.js           # Verbose debug log writer (to logs/)
-│   ├── web/
-│   │   ├── server.js               # Express app, authenticated Socket.io, bot event bridge
-│   │   ├── helpers.js              # serializeQueue, getGuildQueue, resolveVoiceChannel,
-│   │   │                           #   queueNodeDefaults, emitPlayerState
-│   │   ├── middleware/auth.js      # Session auth: rate-limited login, timing-safe compare,
-│   │   │                           #   fail-closed password, secure-cookie opt-in
-│   │   ├── routes/                 # All factories follow the (client) => Router convention
-│   │   │   ├── player.js           # /api/player — playback control
-│   │   │   ├── queue.js            # /api/queue — queue management
-│   │   │   ├── playlists.js        # /api/playlists — CRUD + enqueue + YouTube import
-│   │   │   ├── upload.js           # /api/upload — upload + mediaplex content probing
-│   │   │   ├── settings.js         # /api/settings — guild config
-│   │   │   └── guilds.js           # /api/guilds — guild listing
-│   │   └── public/
-│   │       ├── index.html          # SPA shell (5 views)
-│   │       ├── css/styles.css      # Dark theme, glassmorphism, responsive layout
-│   │       └── js/                 # ES modules (type="module", no build step)
-│   │           ├── main.js         # Entry: auth, guilds, navigation, socket wiring
-│   │           ├── state.js        # Shared state + DOM/format helpers
-│   │           ├── socket.js       # Socket.io client (session-authenticated handshake)
-│   │           ├── nowPlaying.js   # Now-playing view, scrubber, transport controls
-│   │           ├── queueView.js    # Queue list rendering
-│   │           ├── playback.js     # Search bar → /api/player/play
-│   │           ├── playlistView.js # Playlists view
-│   │           ├── uploadView.js   # Upload view (drag & drop, progress)
-│   │           └── settingsView.js # Settings view
-│   └── db/
-│       ├── database.js             # SQLite init, WAL mode, auto-migrations, CRUD helpers
-│       └── schema.sql              # Reference schema (auto-applied on startup)
-├── test/                           # vitest suite (db, auth, utils)
-├── uploads/                        # Uploaded audio files (gitignored)
-├── data/                           # SQLite .db + yt-dlp cookie files (gitignored)
-├── logs/                           # PM2 / verbose logs
-├── docs/                           # You are here
-├── .env / .env.example
-├── eslint.config.js                # ESLint 9 flat config (npm run lint)
-├── .prettierrc                     # Prettier (npm run format)
-├── package.json                    # ES module ("type": "module"), pnpm
-├── pm2.ecosystem.config.cjs        # PM2 production config
-└── dj-miyabi.service               # Systemd unit file (production uses this)
-```
+The dashboard is up before the login finishes, so for a moment it can show no servers.
 
----
+## Main libraries
 
-## Tech Stack
+| Job | Library |
+| --- | --- |
+| Discord | `discord.js` 14 |
+| Playback and queues | `discord-player` 7 |
+| SoundCloud, Spotify, Apple Music, Vimeo, ReverbNation, files | `@discord-player/extractor` |
+| YouTube and TikTok | our own extractors on `youtube-dl-exec`, which runs yt-dlp |
+| Web server and live updates | `express` 5, `socket.io` 4 |
+| Uploads | `multer`, and `mediaplex` to check the audio |
+| Database | `better-sqlite3` |
+| Checks | ESLint 10, Prettier, Vitest |
 
-| Concern                      | Library                                          | Version | Notes                                                                    |
-| ---------------------------- | ------------------------------------------------ | ------- | ------------------------------------------------------------------------ |
-| Runtime                      | Node.js                                          | 22 LTS  | ES Modules throughout                                                    |
-| Discord                      | `discord.js`                                     | ^14.26  | Slash commands, voice intents                                            |
-| Audio engine                 | `discord-player`                                 | ^7.2    | Modular extractor system                                                 |
-| YouTube                      | Custom `YoutubeDlpExtractor`                     | —       | yt-dlp (`youtube-dl-exec`) — direct stream URLs                          |
-| SoundCloud / Spotify / Files | `@discord-player/extractor`                      | ^7.2    | `DefaultExtractors` bundle                                               |
-| TikTok                       | Custom `TikTokExtractor`                         | —       | yt-dlp + embed-page sound resolution                                     |
-| Audio codec                  | `sodium-native` / `opusscript` + system `ffmpeg` | —       | Opus encoding; requires `FFMPEG_BIN=/usr/bin/ffmpeg` (see DEPLOYMENT.md) |
-| Database                     | `better-sqlite3`                                 | ^12.8   | Synchronous SQLite, WAL mode                                             |
-| Web server                   | `express`                                        | ^5.2    | REST API                                                                 |
-| WebSockets                   | `socket.io`                                      | ^4.8    | Real-time dashboard (session-authenticated handshake)                    |
-| Auth                         | `cookie-parser`                                  | ^1.4    | httpOnly session cookies, rate-limited login                             |
-| File uploads                 | `multer`                                         | ^2.1    | Multipart parsing                                                        |
-| Audio metadata               | `mediaplex`                                      | ^1.0    | Upload probing: duration/tags + content validation                       |
+`package.json` has the versions. Node 22 or newer is needed.
 
----
+## Where tracks come from
 
-## Database Schema
+The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it.
 
-Migrations run automatically on startup. The source of truth is `src/db/schema.sql`.
+1. The defaults from `@discord-player/extractor`
+2. `TikTokExtractor`
+3. `YoutubeDlpExtractor`
 
-```sql
--- Per-server bot configuration
-CREATE TABLE IF NOT EXISTS guild_settings (
-  guild_id       TEXT    PRIMARY KEY,
-  dj_role_id     TEXT,                          -- Discord role snowflake (nullable)
-  vote_threshold REAL    DEFAULT 0.51,           -- 0.0–1.0 fraction (51% default)
-  auto_leave_s   INTEGER DEFAULT 300,            -- Seconds before leaving empty VC
-  default_volume INTEGER DEFAULT 80,             -- 1–100
-  created_at     INTEGER DEFAULT (unixepoch())
-);
+To change the order, change the `loadMulti` and `register` calls there.
 
--- User-created playlists
-CREATE TABLE IF NOT EXISTS playlists (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  owner_id   TEXT    NOT NULL,                   -- Discord user snowflake
-  guild_id   TEXT,                               -- Scoped to guild if set
-  name       TEXT    NOT NULL,
-  is_public  INTEGER DEFAULT 0,                  -- 0 = private, 1 = server-wide
-  created_at INTEGER DEFAULT (unixepoch()),
-  UNIQUE(owner_id, name)
-);
+- **Plain text** goes to YouTube search. This keeps YouTube's automatic mixes out of the queue. If YouTube finds nothing, `/play` tries SoundCloud once and says so.
+- **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. Looking up one video gives up after 60 seconds.
+- **TikTok** handles videos, short links and sound pages. For a sound page it reads TikTok's public embed page, checks up to 5 videos and queues up to 3.
+- **Spotify and Apple Music** links only provide the title and artist. The audio comes from a matching SoundCloud track, because that is the only extractor here that can stand in for another. The match can be a different version of the song.
 
--- Tracks within a playlist
-CREATE TABLE IF NOT EXISTS playlist_tracks (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-  title       TEXT    NOT NULL,
-  url         TEXT    NOT NULL,
-  duration_ms INTEGER,
-  thumbnail   TEXT,
-  track_order REAL    NOT NULL,                  -- Fractional index for reordering
-  added_at    INTEGER DEFAULT (unixepoch())
-);
+`discord-player-youtubei` was removed in August 2026 because its streams failed silently.
 
--- Uploaded local audio files
-CREATE TABLE IF NOT EXISTS local_files (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  filename    TEXT    NOT NULL,
-  filepath    TEXT    NOT NULL,                  -- Absolute server path
-  title       TEXT,                              -- From audio metadata tags
-  duration_ms INTEGER,
-  uploaded_at INTEGER DEFAULT (unixepoch())
-);
+## ffmpeg
 
--- Dashboard session tokens
-CREATE TABLE IF NOT EXISTS sessions (
-  token      TEXT    PRIMARY KEY,
-  created_at INTEGER DEFAULT (unixepoch()),
-  expires_at INTEGER NOT NULL                    -- Unix timestamp; checked on each request
-);
+Playback and `/extract` find ffmpeg in different ways:
 
--- Persistent queue snapshots (restored with /replay; survive restarts and /stop)
-CREATE TABLE IF NOT EXISTS queue_snapshots (
-  guild_id  TEXT PRIMARY KEY,
-  payload   TEXT NOT NULL,                       -- JSON: { current, position, tracks, volume }
-  saved_at  INTEGER DEFAULT (unixepoch())
-);
+| Use | Which ffmpeg |
+| --- | --- |
+| Playback | `discord-player` runs `ffmpeg` from `PATH`. If there is none, it tries other names and then npm packages, `ffmpeg-static` among them |
+| `/extract` | `FFMPEG_BIN`, or `ffmpeg` from `PATH` when it is not set |
 
-CREATE INDEX IF NOT EXISTS idx_playlists_owner          ON playlists(owner_id);
-CREATE INDEX IF NOT EXISTS idx_playlists_guild          ON playlists(guild_id);
-CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist ON playlist_tracks(playlist_id);
-```
+Install the distribution's ffmpeg and both work. The systemd unit also sets `FFMPEG_BIN`. The `ffmpeg-static` package reads that variable too, so its own faulty build stays unused. It is no longer in `package.json`, but `@discordjs/voice` still brings it in.
 
----
+This was read from the installed versions, `@discord-player/ffmpeg` 7.2.0 and `ffmpeg-static` 5.3.0. The [August 2026 notes](debugging-2026-08.md) describe an earlier version that tried `ffmpeg-static` first.
 
-## Development Tooling
+## Saved queues
 
-| Command            | What it does                                    |
-| ------------------ | ----------------------------------------------- |
-| `npm run lint`     | ESLint 9 (flat config) — must pass before commit |
-| `npm run lint:fix` | Auto-fix lint issues                            |
-| `npm run format`   | Prettier over the repo                          |
-| `npm test`         | vitest suite (`test/`) — db, auth, formatters, urlHelpers, voteSkip |
-| `pnpm deploy`      | Register slash commands with Discord (guild-instant if `GUILD_ID` set) |
+The queue is saved to SQLite when a track starts, is added or is skipped. `/replay` loads it again. A queue that plays to its end is deleted. `/stop` and a restart keep it.
 
-CI-style verification before deploying: `npm run lint && npm test`, then a
-module-graph smoke boot (`node` importing `src/web/server.js` with a fake
-client) — see `AGENTS.md`.
+The position in the track is only saved at those same moments. A long track therefore usually starts from the beginning or from the last time something was added.
 
----
+## Leaving an empty channel
 
-## Developer Notes
+Two timers run when everyone leaves:
 
-### Adding a New Slash Command
+- Our own, in `src/bot/events/voiceStateUpdate.js`, uses the server's `auto_leave_s` setting. 0 turns it off.
+- The one in `discord-player` is fixed at 300 seconds wherever we start playback.
 
-1. Create `src/bot/commands/<name>.js`
-2. Export `data` (a `SlashCommandBuilder`) and an async `execute(interaction)` function
-3. The dynamic loader in `index.js` picks it up automatically on next start — no registration needed in the loader
-4. Re-run `node src/bot/deploy-commands.js` to register the new command with Discord
+The shorter one wins, so 0 or anything above 300 seconds probably has no effect. This comes from reading the code and has not been tested.
 
-### Adding a New API Route
+## Logs
 
-1. Create `src/web/routes/<name>.js` exporting a function `(client) => Router`
-2. Import and mount it in `src/web/server.js` under `/api/<name>`
+The bot writes to standard output, which systemd keeps. Player debug messages go to `logs/verbose.log`. At 10 MB it becomes `verbose.log.old`, and the previous `.old` becomes `.older`. Player heartbeats below 100 ms are left out.
 
-### Audio Extractor Priority
+## Adding things
 
-`discord-player` tries extractors in the order they were registered. Current order in `src/bot/player/setup.js`:
+### A slash command
 
-1. `DefaultExtractors` — SoundCloud, Spotify bridge, file attachments
-2. `TikTokExtractor` — custom TikTok (yt-dlp + embed-page sound resolution)
-3. `YoutubeDlpExtractor` — YouTube via yt-dlp (youtube-dl-exec)
+1. Add `src/bot/commands/<name>.js`. Export `data`, a `SlashCommandBuilder`, and `execute(interaction)`.
+2. Add it to [CONTRACT](CONTRACT.md#slash-commands) and [commands](commands.md).
+3. After approval, [register it with Discord](deployment.md#register-slash-commands) and restart the bot. It is loaded at start without any other change.
 
-> Note: `discord-player-youtubei` was removed from the runtime path in Aug 2026 —
-> its stream URLs silently failed. It has since been removed from `package.json`
-> entirely (along with the unused `crypto-js`, `@snazzah/davey`,
-> `@tobyg74/tiktok-api-dl`, and `ffmpeg-static`; extraction uses system ffmpeg
-> via `FFMPEG_BIN`, and yt-dlp handles all YouTube/TikTok resolution).
+### A route
 
-To change priority, reorder the `register` / `loadMulti` calls in `setup.js`.
-
-### Cross-Platform Paths
-
-All file paths use `path.join()` / `path.resolve()` — never hardcoded slashes. The project is developed on Windows 11 and deployed on Debian 13.
-
-### Spotify Support
-
-Spotify has no public audio streaming API. `@discord-player/extractor`'s Spotify extractor resolves Spotify links → searches YouTube/SoundCloud for the same track automatically. Users see the Spotify metadata; audio comes from YouTube.
+1. Add `src/web/routes/<name>.js`. Export a function that takes the client and returns a router.
+2. Mount it in `src/web/server.js` below `authMiddleware`.
+3. Add it to [CONTRACT](CONTRACT.md#rest-routes).
