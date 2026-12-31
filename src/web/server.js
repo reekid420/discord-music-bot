@@ -49,7 +49,8 @@ export function startWebServer(client) {
   const server = createServer(app);
   const io = new SocketIO(server);
 
-  const port = parseInt(process.env.DASHBOARD_PORT) || 3000;
+  const requested = parseInt(process.env.DASHBOARD_PORT);
+  const port = requested >= 0 && requested <= 65535 ? requested : 3000;
 
   // ─── Middleware ───
   app.use(express.json());
@@ -133,4 +134,6 @@ export function startWebServer(client) {
   server.listen(port, () => {
     console.log(`[Web] Dashboard running at http://localhost:${port}`);
   });
+
+  return { app, server, io };
 }
