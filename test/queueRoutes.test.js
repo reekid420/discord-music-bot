@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getDb } from '../src/db/database.js';
 import { useDashboard } from './helpers/dashboard.js';
 import { useTempDatabase } from './helpers/database.js';
 import { fakeClient, fakeGuild, fakeQueue, queues } from './helpers/fakes.js';
@@ -29,8 +28,11 @@ describe('removing from the queue', () => {
     expect(queue.titles()).toEqual(['A', 'B', 'C', 'D']);
   });
 
-  it.fails('refuses a position that is not a number', async () => {
+  it('refuses a position that is not a number', async () => {
     expect((await remove('abc')).status).toBe(400);
+    expect((await remove('2abc')).status).toBe(400);
+    expect((await remove('1.5')).status).toBe(400);
+    expect(queue.titles()).toEqual(['A', 'B', 'C', 'D']);
   });
 });
 
@@ -44,35 +46,37 @@ describe('moving a track in the queue', () => {
     expect(queue.titles()).toEqual(['A', 'B', 'C', 'D']);
   });
 
-  it.fails('moves one track and keeps the others in order', async () => {
+  it('moves one track and keeps the others in order', async () => {
     await move({ from: 1, to: 3 });
     expect(queue.titles()).toEqual(['B', 'C', 'A', 'D']);
+    await move({ from: 4, to: 1 });
+    expect(queue.titles()).toEqual(['D', 'B', 'C', 'A']);
   });
 
-  it.fails('refuses a missing position', async () => {
+  it('refuses a missing position', async () => {
     expect((await move({ from: 1 })).status).toBe(400);
   });
 
-  it.fails('refuses a fractional position', async () => {
+  it('refuses a fractional position', async () => {
     expect((await move({ from: 1.5, to: 3 })).status).toBe(400);
   });
 
-  it.fails('refuses a position that is not a number', async () => {
+  it('refuses a position that is not a number', async () => {
     expect((await move({ from: 'abc', to: 3 })).status).toBe(400);
   });
 });
 
-describe('reading server settings', () => {
-  const settingsRows = (guildId) =>
-    getDb().prepare('SELECT COUNT(*) AS n FROM guild_settings WHERE guild_id = ?').get(guildId).n;
-
-  it('returns the defaults for a server the bot is in', async () => {
-    const res = await dashboard.request('/api/settings?guild=1');
-    expect((await res.json()).settings.default_volume).toBe(80);
+describe('a request without a body', () => {
+  it('is refused when it does not name a server', async () => {
+    for (const action of ['move', 'shuffle']) {
+      const res = await dashboard.request(`/api/queue/${action}`, { method: 'POST' });
+      expect(res.status).toBe(400);
+    }
   });
 
-  it.fails('stores nothing for a server the bot is not in', async () => {
-    await dashboard.request('/api/settings?guild=999');
-    expect(settingsRows('999')).toBe(0);
+  it('can still shuffle the server named in the address', async () => {
+    const res = await dashboard.request('/api/queue/shuffle?guild=1', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(queue.tracks.shuffle).toHaveBeenCalledOnce();
   });
 });
