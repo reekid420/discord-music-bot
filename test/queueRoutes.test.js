@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useDashboard } from './helpers/dashboard.js';
 import { useTempDatabase } from './helpers/database.js';
-import { fakeClient, fakeGuild, fakeQueue, queues } from './helpers/fakes.js';
+import { fakeClient, fakeGuild, fakeQueue, fakeTrack, queues } from './helpers/fakes.js';
 
 useTempDatabase();
 const dashboard = useDashboard({ client: fakeClient({ guilds: [fakeGuild('1')] }) });
@@ -20,6 +20,14 @@ describe('removing from the queue', () => {
   it('removes the track at that position', async () => {
     expect((await remove(2)).status).toBe(200);
     expect(queue.titles()).toEqual(['A', 'C', 'D']);
+  });
+
+  it('removes the chosen copy of a track that is queued twice', async () => {
+    const twice = fakeTrack('Twice');
+    queue = fakeQueue({ tracks: [twice, 'Other', twice] });
+    queues.set('1', queue);
+    expect((await remove(3)).status).toBe(200);
+    expect(queue.titles()).toEqual(['Twice', 'Other']);
   });
 
   it('refuses positions outside the queue', async () => {
@@ -44,6 +52,14 @@ describe('moving a track in the queue', () => {
     expect((await move({ from: 0, to: 2 })).status).toBe(400);
     expect((await move({ from: 1, to: 5 })).status).toBe(400);
     expect(queue.titles()).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('moves the chosen copy of a track that is queued twice', async () => {
+    const twice = fakeTrack('Twice');
+    queue = fakeQueue({ tracks: [twice, 'A', 'B', twice] });
+    queues.set('1', queue);
+    expect((await move({ from: 4, to: 2 })).status).toBe(200);
+    expect(queue.titles()).toEqual(['Twice', 'Twice', 'A', 'B']);
   });
 
   it('moves one track and keeps the others in order', async () => {

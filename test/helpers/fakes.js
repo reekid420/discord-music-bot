@@ -17,10 +17,11 @@ export function fakeTrack(title, extra = {}) {
 /**
  * A queue that keeps real track order. remove, move and swap follow discord-player's
  * GuildQueuePlayerNode: an index that matches no track removes nothing, and move and swap throw.
+ * Like the library, they act on the first copy when the same track is queued twice.
  */
 export function fakeQueue({ current = null, tracks = [], volume = 80, position = 0 } = {}) {
   const store = tracks.map((t) => (typeof t === 'string' ? fakeTrack(t) : t));
-  const indexOf = (index) => store.findIndex((_, i) => i === index);
+  const indexOf = (index) => store.indexOf(store[index]);
   const requireIndex = (index) => {
     const found = indexOf(index);
     if (found < 0) throw new Error('invalid track');
@@ -31,6 +32,7 @@ export function fakeQueue({ current = null, tracks = [], volume = 80, position =
     currentTrack: typeof current === 'string' ? fakeTrack(current) : current,
     repeatMode: 0,
     tracks: {
+      store,
       toArray: () => [...store],
       get size() {
         return store.length;

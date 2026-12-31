@@ -35,7 +35,8 @@ export function queueRoutes(client) {
     const index = toIndex(req.params.position, queue);
     if (index === null) return res.status(400).json({ error: 'Invalid position' });
 
-    queue.removeTrack(index);
+    // Not queue.removeTrack(): it removes the first copy of a track queued twice.
+    queue.tracks.store.splice(index, 1);
     emitQueueUpdate(guildId, queue);
     res.json({ success: true });
   });
@@ -67,7 +68,9 @@ export function queueRoutes(client) {
       return res.status(400).json({ error: 'Invalid positions' });
     }
 
-    queue.moveTrack(sourceIndex, targetIndex);
+    // Not queue.moveTrack(), for the same reason.
+    const { store } = queue.tracks;
+    store.splice(targetIndex, 0, ...store.splice(sourceIndex, 1));
     emitQueueUpdate(guildId, queue);
     res.json({ success: true });
   });
