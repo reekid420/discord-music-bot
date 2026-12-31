@@ -4,6 +4,11 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 
 ## [Unreleased]
 
+### Changed
+
+- On phones, the dashboard has its views in a bar at the bottom, with the current track above it. Buttons are larger, and long names no longer push them off the screen.
+- The dashboard is called DJ Miyabi. It still had the bot's old name, Groove.
+
 ## [Reliable playback and dashboard] - 2026-12-31
 
 This is the version on the production host.

@@ -37,7 +37,6 @@ Updated December 31, 2026, about 12:40 AM Eastern. If this page disagrees with `
 | Task | Why | Then |
 | --- | --- | --- |
 | Say whether songs start and keep playing | Nobody has confirmed real playback of this version here | Fix what he reports first |
-| Look at the phone layout preview when it is ready | It is a visible change | Merge it or drop it |
 
 ## Next steps
 
@@ -46,7 +45,7 @@ These are being built in other branches and are not live:
 - a faster `/play`. It took about 6 seconds before this version, nearly all of it in two yt-dlp runs
 - refusing `/play` when the bot is playing in another voice channel
 - checks for files from other websites
-- a phone layout, as a preview
+- a phone layout, and the name DJ Miyabi instead of Groove on the dashboard. The owner approved both
 
 After that:
 
@@ -62,10 +61,7 @@ After that:
 - December 31, 2026: playback reliability comes first, then a faster `/play`. He did not pick dashboard looks or new features.
 - December 31, 2026: `/play` is refused when the bot is playing in another voice channel. It is not live yet.
 - December 31, 2026: a DJ reaches private playlists of their own server only.
+- December 31, 2026: he approved the phone layout and the name DJ Miyabi on the dashboard.
 - Subagents run on Opus 5.6. GPT-6.3 Astra is for work that really needs it.
 
 Add new decisions here with their date.
-
-## Loose ends
-
-- The dashboard still says "Groove", the bot's old name, in `src/web/public/index.html`. Changing it is visible, so it needs his OK.

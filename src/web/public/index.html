@@ -2,9 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Groove Music Bot — Web Dashboard" />
-    <title>Groove — Dashboard</title>
+    <!-- viewport-fit gives the safe area sizes on iPhones. The keyboard lies over the page. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual"
+    />
+    <meta name="description" content="DJ Miyabi Music Bot — Web Dashboard" />
+    <title>DJ Miyabi — Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -19,7 +23,7 @@
       <div class="login-card glass">
         <div class="login-logo">
           <span class="logo-icon">🎵</span>
-          <h1>Groove</h1>
+          <h1>DJ Miyabi</h1>
           <p class="login-subtitle">Music Bot Dashboard</p>
         </div>
         <form id="login-form">
@@ -28,6 +32,7 @@
               type="password"
               id="login-password"
               placeholder="Dashboard Password"
+              aria-label="Dashboard password"
               autocomplete="current-password"
               required
             />
@@ -44,9 +49,9 @@
       <header class="topbar glass">
         <div class="topbar-left">
           <span class="logo-icon-sm">🎵</span>
-          <span class="topbar-title">Groove</span>
+          <span class="topbar-title">DJ Miyabi</span>
         </div>
-        <nav class="topbar-nav">
+        <nav class="topbar-nav" aria-label="Views">
           <button class="nav-btn active" data-view="nowplaying">
             <span class="nav-icon">🎶</span> Now Playing
           </button>
@@ -62,7 +67,7 @@
           </button>
         </nav>
         <div class="topbar-right">
-          <select id="guild-selector" class="guild-select">
+          <select id="guild-selector" class="guild-select" aria-label="Server">
             <option value="">Loading guilds...</option>
           </select>
           <button id="logout-btn" class="btn btn-ghost btn-sm">Logout</button>
@@ -133,6 +138,7 @@
               <input
                 id="ctrl-volume"
                 type="range"
+                aria-label="Volume"
                 min="1"
                 max="100"
                 value="80"
@@ -287,6 +293,19 @@
           </div>
         </section>
       </main>
+
+      <!-- Phones only: what is playing, above the bottom bar -->
+      <div id="mini-player" class="mini-player" hidden>
+        <button id="mini-open" class="mini-open" title="Open Now Playing">
+          <img id="mini-thumbnail" class="mini-thumb" alt="" hidden />
+          <span id="mini-placeholder" class="mini-thumb">🎵</span>
+          <span class="mini-text">
+            <span id="mini-title" class="mini-title"></span>
+            <span id="mini-artist" class="mini-artist"></span>
+          </span>
+        </button>
+        <button id="mini-playpause" class="ctrl-btn ctrl-main" title="Play/Pause">▶</button>
+      </div>
     </div>
 
     <p id="error-message" class="error-message" role="alert" hidden></p>

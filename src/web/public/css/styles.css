@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════
-   Groove Dashboard — Dark Theme + Glassmorphism
+   DJ Miyabi Dashboard — Dark Theme + Glassmorphism
    ═══════════════════════════════════════════════ */
 
 :root {
@@ -225,6 +225,7 @@ body {
   font-size: 1.5rem;
 }
 .topbar-title {
+  white-space: nowrap;
   font-size: 1.125rem;
   font-weight: 700;
   background: linear-gradient(135deg, var(--accent-light), var(--accent));
@@ -666,7 +667,12 @@ body {
   gap: 1rem;
 }
 .playlist-card {
+  display: flex; /* keeps the text at the top of a stretched card */
+  flex-direction: column;
   padding: 1.25rem;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   background: var(--surface);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
@@ -679,6 +685,7 @@ body {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 .playlist-card-name {
+  overflow-wrap: anywhere;
   font-weight: 600;
   margin-bottom: 0.25rem;
 }
@@ -876,6 +883,11 @@ body {
   text-align: center;
 }
 
+/* ─── Mini Player (phones only) ─── */
+.mini-player {
+  display: none;
+}
+
 /* ─── Error Message ─── */
 .error-message {
   position: fixed;
@@ -925,21 +937,240 @@ body {
   }
 }
 
-/* ─── Responsive ─── */
+/* Lets the name reach into the empty space beside it, so the tabs stay where they always were */
+@media (min-width: 1100px) {
+  .topbar-title {
+    margin-right: -1.3em;
+  }
+}
+
+/* No empty space here: the server list gives the name its room instead of the tabs */
+@media (min-width: 769px) and (max-width: 1099px) {
+  .guild-select {
+    max-width: calc(200px - 1.5rem);
+  }
+}
+
+/* ─── Phones and small tablets ─── */
 @media (max-width: 768px) {
+  :root {
+    --text-muted: var(--text-secondary); /* the darker grey is hard to read this small */
+    --touch: 44px; /* smallest comfortable size for a finger */
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --nav-height: calc(3.75rem + var(--safe-bottom));
+    --mini-height: 0px;
+    --keyboard: 0px; /* set in main.js */
+    scroll-padding: 4.5rem 0 calc(var(--nav-height) + var(--mini-height) + 1rem);
+  }
+  /* The strip repeats what the Now Playing view shows, so it is only there in the others */
+  :root:has(.mini-player:not([hidden])):not(:has(#view-nowplaying.active)) {
+    --mini-height: 3.75rem;
+  }
+
+  /* Top bar: logo, server and logout in one row */
   .topbar {
-    flex-wrap: wrap;
-    padding: 0.5rem 1rem;
+    padding: calc(0.375rem + env(safe-area-inset-top, 0px)) 1rem 0.375rem;
+    background: none;
+    /* A blur here would tie the bottom bar to this box instead of to the screen */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
+  .topbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
+  .topbar-right {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+  .guild-select {
+    flex: 0 1 200px;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  #logout-btn {
+    padding: 0.5rem;
+    margin-right: -0.5rem;
+  }
+
+  /* Bottom bar */
   .topbar-nav {
-    order: 3;
-    width: 100%;
-    justify-content: flex-start;
-    padding-top: 0.5rem;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1;
+    height: var(--nav-height);
+    padding: 0.25rem 0.25rem calc(0.25rem + var(--safe-bottom));
+    align-items: stretch;
+    gap: 0;
+    overflow: visible;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--glass-border);
   }
+  .nav-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+    padding: 0;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+  }
+  /* A touch screen keeps the hover look after a tap */
+  .nav-btn:not(.active):hover {
+    color: var(--text-secondary);
+    background: transparent;
+  }
+  .nav-icon {
+    font-size: 1.25rem;
+  }
+
+  /* What is playing */
+  .mini-player {
+    position: fixed;
+    inset: auto 0 var(--nav-height);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: var(--mini-height);
+    padding: 0 1rem;
+    overflow: hidden;
+    background: var(--bg-tertiary);
+    border-top: 1px solid var(--glass-border);
+  }
+  :root:has(#view-nowplaying.active) .mini-player {
+    display: none;
+  }
+  .mini-open {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--touch);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .mini-thumb {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    background: var(--accent-subtle);
+  }
+  .mini-text {
+    min-width: 0;
+  }
+  .mini-title,
+  .mini-artist {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mini-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .mini-artist {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+  .mini-player .ctrl-main {
+    flex-shrink: 0;
+    width: var(--touch);
+    height: var(--touch);
+    font-size: 1.125rem;
+  }
+
+  /* Nothing may end up behind the bars or the keyboard */
   .main-content {
     padding: 1rem;
+    padding-bottom: calc(var(--nav-height) + var(--mini-height) + 1.5rem);
   }
+  .error-message {
+    bottom: calc(max(var(--nav-height) + var(--mini-height), var(--keyboard)) + 0.75rem);
+  }
+
+  /* Room for a finger */
+  .btn,
+  .guild-select,
+  .setting-input,
+  .search-bar input,
+  .create-form input {
+    min-height: var(--touch);
+  }
+  .btn {
+    min-width: var(--touch);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  /* iPhones zoom in on a field with smaller text */
+  .guild-select,
+  .setting-input,
+  .search-bar input,
+  .create-form input {
+    font-size: 1rem;
+  }
+  .search-bar input,
+  .create-form input {
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  .ctrl-btn {
+    color: var(--text-primary);
+  }
+  .ctrl-btn-sm {
+    width: var(--touch);
+    height: var(--touch);
+  }
+  .progress-scrubber {
+    padding: 19px 0;
+    margin: -9px 0;
+  }
+  .queue-remove,
+  .playlist-track-remove {
+    flex-shrink: 0;
+    width: var(--touch);
+    height: var(--touch);
+    padding: 0;
+  }
+  /* A tall slider that still draws a thin line */
+  .volume-slider {
+    height: var(--touch);
+    background: none;
+  }
+  .volume-slider::-webkit-slider-runnable-track {
+    height: 6px;
+    background: var(--surface-active);
+    border-radius: 3px;
+  }
+  .volume-slider::-webkit-slider-thumb {
+    margin-top: -5px;
+  }
+  .volume-slider::-moz-range-track {
+    height: 6px;
+    background: var(--surface-active);
+    border-radius: 3px;
+  }
+
+  /* Now Playing */
   .player-artwork {
     width: 200px;
     height: 200px;
@@ -947,6 +1178,76 @@ body {
   .player-card {
     padding: 1.5rem;
   }
+
+  /* Queue: the requester moves under the artist, so the title gets the width */
+  .queue-item {
+    display: grid;
+    grid-template-columns: auto 48px minmax(0, 1fr) var(--touch);
+    gap: 0 0.75rem;
+    padding: 0.625rem 0.25rem 0.625rem 0.5rem;
+  }
+  .queue-pos,
+  .queue-thumb,
+  .queue-remove {
+    grid-row: 1 / span 2;
+  }
+  .queue-info {
+    grid-column: 3;
+  }
+  .queue-artist,
+  .queue-duration {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .queue-duration {
+    grid-column: 3;
+    grid-row: 2;
+    font-size: 0.75rem;
+  }
+  .queue-remove {
+    grid-column: 4;
+  }
+
+  /* Playlists */
+  .create-form {
+    flex-wrap: wrap;
+    padding: 1rem;
+  }
+  .create-form input {
+    flex-basis: 100%;
+  }
+  .playlist-detail {
+    padding: 1rem;
+  }
+  .detail-header {
+    gap: 0.75rem;
+  }
+  .detail-header h3 {
+    min-width: 10rem; /* with less room, the buttons go to the next row */
+    overflow-wrap: anywhere;
+  }
+  .playlist-track-item {
+    padding: 0.125rem 0 0.125rem 0.75rem;
+  }
+
+  /* Upload */
+  .uploaded-file-item {
+    gap: 0.75rem;
+  }
+  .uploaded-file-name {
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  #upload-progress-text {
+    overflow-wrap: anywhere;
+  }
+
+  /* Settings */
   .setting-row {
     flex-direction: column;
     align-items: flex-start;
@@ -964,11 +1265,28 @@ body {
 }
 
 @media (max-width: 480px) {
-  .nav-btn span:not(.nav-icon) {
-    display: none;
+  .player-controls {
+    gap: 0.5rem;
   }
   .player-artwork {
     width: 160px;
     height: 160px;
+  }
+  .settings-card {
+    padding: 1rem;
+  }
+}
+
+/* A small phone held sideways: let the top bar scroll away */
+@media (max-width: 768px) and (max-height: 480px) {
+  .topbar {
+    position: relative;
+  }
+}
+
+/* An iPhone held sideways: keep everything beside the camera cutout */
+@media (orientation: landscape) {
+  .dashboard {
+    padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   }
 }

@@ -48,6 +48,7 @@ const LOOP_LABELS = { 0: '➡️', 1: '🔂', 2: '🔁' };
 export function renderNowPlaying() {
   const { active, currentTrack, isLive, progress, volume, repeatMode } = state.playerState;
   scrubber.setAttribute('aria-disabled', String(!canSeek(state.playerState)));
+  renderMiniPlayer();
 
   if (!active || !currentTrack) {
     $('#np-title').textContent = 'Nothing Playing';
@@ -89,6 +90,21 @@ export function renderNowPlaying() {
 
   $('#ctrl-loop').textContent = LOOP_LABELS[repeatMode] || '➡️';
   $('#ctrl-loop').dataset.mode = repeatMode || 0;
+}
+
+/** Draw the strip that phones show above the bottom bar. */
+function renderMiniPlayer() {
+  const { active, currentTrack, paused } = state.playerState;
+  $('#mini-player').hidden = !active || !currentTrack;
+  if (!active || !currentTrack) return;
+
+  const { title, artist, thumbnail } = currentTrack;
+  $('#mini-title').textContent = title || 'Unknown';
+  $('#mini-artist').textContent = artist || 'Unknown';
+  if (thumbnail) $('#mini-thumbnail').src = thumbnail;
+  $('#mini-thumbnail').hidden = !thumbnail;
+  $('#mini-placeholder').hidden = Boolean(thumbnail);
+  $('#mini-playpause').textContent = paused ? '▶' : '⏸';
 }
 
 /** Set both the fill bar and the floating thumb to `pct` (0-100). */
@@ -214,7 +230,7 @@ scrubber.addEventListener('keydown', (e) => {
 
 // ─── Transport controls ───
 let lastPauseCommand = 0;
-$('#ctrl-playpause').addEventListener('click', async () => {
+async function togglePause() {
   const action = state.playerState.paused ? 'resume' : 'pause';
   const thisCommand = ++lastPauseCommand;
   const done = await command(action);
@@ -222,7 +238,9 @@ $('#ctrl-playpause').addEventListener('click', async () => {
   if (!done || thisCommand !== lastPauseCommand || !state.playerState.active) return;
   setPlayerState({ ...state.playerState, paused: action === 'pause' });
   if (action === 'resume') fetchPlayerState();
-});
+}
+$('#ctrl-playpause').addEventListener('click', togglePause);
+$('#mini-playpause').addEventListener('click', togglePause);
 
 $('#ctrl-skip').addEventListener('click', () => command('skip'));
 
