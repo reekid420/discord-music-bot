@@ -104,6 +104,7 @@ The checks are in `src/bot/utils/mediaCheck.js` and `src/bot/utils/webFile.js`. 
 - It gets one more try, with a new stream address. After that the bot skips it and says so in the text channel.
 - A track with no stream at all is skipped and reported at once.
 - A failed track is not repeated by loop mode.
+- A YouTube HLS address that gives no sound for 6 seconds is replaced by the normal one (`hlsTimeout.js`). This does not count as a failed try and is only logged.
 
 The message goes to the channel where the queue was started with a slash command. A queue started from the dashboard has no channel, so the failure is only logged.
 
