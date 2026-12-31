@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { QueryType } from 'discord-player';
 import { isUrl, pickSearchEngine } from '../../bot/utils/urlHelpers.js';
+import { refusalFor } from '../../bot/player/WebFileExtractor.js';
 import {
   buildPlayerState,
   serializeTrack,
@@ -83,6 +84,8 @@ export function playerRoutes(client) {
       }
     } catch (err) {
       console.error('[Player]', err);
+      const refusal = refusalFor(query);
+      if (refusal) return res.status(400).json({ error: refusal });
       res.status(500).json({ error: 'Playback failed' });
     }
   });

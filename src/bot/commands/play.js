@@ -7,6 +7,7 @@ import { safeEmbedUrl } from '../utils/formatters.js';
 import { queueOptions } from '../utils/queueOptions.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
 import { joinEarly } from '../utils/earlyJoin.js';
+import { refusalFor } from '../player/WebFileExtractor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('play')
@@ -80,7 +81,10 @@ export async function execute(interaction) {
     if (!result) {
       console.error('[Play]', error);
       return interaction
-        .followUp({ content: 'Something went wrong with that song. Please try again.' })
+        .followUp({
+          content:
+            refusalFor(query) ?? 'Something went wrong with that song. Please try again.',
+        })
         .catch(() => {});
     }
   } finally {

@@ -4,9 +4,10 @@ import { pipeline } from 'node:stream/promises';
 import { AttachmentExtractor } from '@discord-player/extractor';
 import { QueryType, Track, Util } from 'discord-player';
 import { writeVerboseLog } from '../utils/logger.js';
-import { allOf, ffmpegPath, inputArgs } from '../utils/mediaCheck.js';
+import { NotMediaError, allOf, ffmpegPath, inputArgs } from '../utils/mediaCheck.js';
 import { fetchLink, openWebFile } from '../utils/webFile.js';
 import { parseHttpUrl } from '../utils/ytdlp.js';
+import { ExpiringCache } from './ExpiringCache.js';
 import { feedPlayer } from './feedPlayer.js';
 
 const THUMBNAIL = 'https://upload.wikimedia.org/wikipedia/commons/2/2a/ITunes_12.2_logo.png';
@@ -14,6 +15,7 @@ const MAX_RETRIES = 5;
 const RETRY_DELAY_MS = 1000;
 // A stream that nobody plays, for example because its track was skipped while it loaded.
 const UNUSED_TIMEOUT_MS = 60_000;
+const REFUSAL_TTL_MS = 60_000;
 
 function logFailure(what, link, err) {
   const reason = err.reason ?? err.message;
@@ -78,6 +80,15 @@ async function* readOn(link, opened, signal) {
   }
 }
 
+/** Why links were refused just now. The library hides errors from whoever asked for a link. */
+const refusals = new ExpiringCache(50);
+
+/**
+ * @param {string} query  What `player.play()` found nothing for
+ * @returns {string | null} What to tell the user when it was refused as a file
+ */
+export const refusalFor = (query) => refusals.get(parseHttpUrl(query)) ?? null;
+
 /**
  * Plays uploads as the library does, and links to files on any website once they are verified.
  * ffmpeg gets the data of such a link and never its address.
@@ -88,12 +99,16 @@ export class WebFileExtractor extends AttachmentExtractor {
     const link = parseHttpUrl(query);
     if (!link) return this.emptyResponse();
 
+    refusals.delete(link);
     try {
       const opened = await openWebFile(link);
       await opened.close();
       return { playlist: null, tracks: [this.#makeTrack(link, opened, context)] };
     } catch (err) {
       logFailure('Refused a link', link, err);
+      if (err instanceof NotMediaError) {
+        refusals.set(link, err.message, Date.now() + REFUSAL_TTL_MS);
+      }
       return this.emptyResponse();
     }
   }
