@@ -44,7 +44,9 @@ export async function execute(oldState, newState) {
       queue.node.skip();
       const textChannel = queue.metadata?.channel;
       if (textChannel) {
-        textChannel.send('⏭️ Vote-skip threshold met (voter left). Skipping...');
+        textChannel
+          .send('⏭️ Vote-skip threshold met (voter left). Skipping...')
+          .catch((err) => console.error(`[Voice] Could not send skip notice: ${err.message}`));
       }
     });
   }

@@ -152,6 +152,16 @@ export class TikTokExtractor extends BaseExtractor {
         })
       );
 
+      // The child process is also a promise that rejects when yt-dlp fails.
+      stream.catch((err) => {
+        const lines = String(err?.stderr || err?.message || err)
+          .trim()
+          .split('\n');
+        const reason = lines.find((line) => line.startsWith('ERROR:')) ?? lines[0];
+        writeVerboseLog('TikTokExtractor:Stream', `yt-dlp failed: ${reason}`);
+        console.error(`[TikTokExtractor] yt-dlp failed: ${reason}`);
+      });
+
       stream.stderr.on('data', (data) => {
         writeVerboseLog('TikTokExtractor:ytdlp', data.toString().trim());
       });

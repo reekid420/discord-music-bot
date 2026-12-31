@@ -13,6 +13,7 @@ import { SourceTextModule, SyntheticModule } from 'node:vm';
 const scenario = process.argv[1];
 let dashboard;
 class Client {
+  on() {}
   async login() {
     if (scenario === 'timeout') {
       throw new Error('Connect Timeout Error (attempted address: discord.com:443, timeout: 10000ms)');

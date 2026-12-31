@@ -117,4 +117,26 @@ describe('TikTokExtractor', () => {
   ])('refuses %j', async (query) => {
     expect(await extractor.validate(query)).toBe(false);
   });
+
+  it('logs a failed stream without an unhandled rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const failure = Object.assign(new Error('The command spawned as:\n\nyt-dlp'), {
+        stderr: '[TikTok] Extracting URL\nERROR: Video not available\nmore detail',
+      });
+      const stdout = {};
+      ytdlp.exec.mockReturnValue(
+        Object.assign(Promise.reject(failure), { stdout, stderr: { on() {} }, on() {} })
+      );
+      expect(await extractor.stream({ url: VIDEO })).toBe(stdout);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+    expect(unhandled).not.toHaveBeenCalled();
+    const line = 'yt-dlp failed: ERROR: Video not available';
+    expect(writeVerboseLog).toHaveBeenCalledWith('TikTokExtractor:Stream', line);
+    expect(console.error).toHaveBeenCalledWith(`[TikTokExtractor] ${line}`);
+  });
 });
