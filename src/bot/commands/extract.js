@@ -1,6 +1,5 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { useQueue } from 'discord-player';
-import youtubeDl from 'youtube-dl-exec';
 import { unlink, stat } from 'fs';
 import { readdir } from 'fs/promises';
 import { promisify } from 'util';
@@ -8,6 +7,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import { writeVerboseLog } from '../utils/logger.js';
+import { parseHttpUrl, runYtdlp } from '../utils/ytdlp.js';
 
 const unlinkAsync = promisify(unlink);
 const statAsync = promisify(stat);
@@ -63,10 +63,17 @@ export async function execute(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   // ─── Resolve URL & title ──────────────────────────────────────
-  let trackUrl = url;
+  let trackUrl;
   let trackTitle = null;
 
-  if (!trackUrl) {
+  if (url) {
+    trackUrl = parseHttpUrl(url);
+    if (!trackUrl) {
+      return interaction.editReply({
+        content: "❌ That doesn't look like a link. Paste the full address, starting with https://",
+      });
+    }
+  } else {
     // No URL provided → pull from the currently-playing track
     const queue = useQueue(interaction.guildId);
     if (!queue?.currentTrack) {
@@ -83,7 +90,7 @@ export async function execute(interaction) {
   if (!trackTitle) {
     try {
       log(`Fetching metadata for ${trackUrl}`);
-      const meta = await youtubeDl(trackUrl, {
+      const meta = await runYtdlp(trackUrl, {
         dumpJson: true,
         noPlaylist: true,
         noWarnings: true,
@@ -128,7 +135,7 @@ export async function execute(interaction) {
 
   let filePath;
   try {
-    await youtubeDl(trackUrl, ytdlpOpts);
+    await runYtdlp(trackUrl, ytdlpOpts);
     filePath = await findOutputFile(tmpBase);
 
     if (!filePath) {
@@ -138,11 +145,10 @@ export async function execute(interaction) {
     }
     log(`Download complete: ${filePath}`);
   } catch (err) {
-    const errMsg = sanitizeError(err.message);
     console.error('[Extract] yt-dlp error:', err.message);
     writeVerboseLog('Extract:ytdlp:error', err.stack || err.message);
     return interaction.editReply({
-      content: `❌ Download failed: ${errMsg}`,
+      content: "❌ Download failed. The link may be private, removed or from a site I can't read.",
     });
   }
 
@@ -199,7 +205,7 @@ export async function execute(interaction) {
     console.error('[Extract] DM send error:', err.message);
     writeVerboseLog('Extract:dm:error', err.stack || err.message);
     return interaction.editReply({
-      content: `❌ Failed to send the file: ${err.message}`,
+      content: "❌ I couldn't send the file.",
     });
   }
 
@@ -243,26 +249,6 @@ async function findOutputFile(tmpBase) {
   } catch {
     return null;
   }
-}
-
-/**
- * Trim yt-dlp's verbose stderr to something human-readable.
- * @param {string} msg
- * @returns {string}
- */
-function sanitizeError(msg) {
-  if (!msg) return 'Unknown error';
-  // eslint-disable-next-line no-control-regex -- strip ANSI escape codes intentionally
-  const clean = msg.replace(/\x1B\[[0-9;]*m/g, '');
-  const lines = clean
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const errLine =
-    lines.find((l) => l.toLowerCase().includes('error') || l.toLowerCase().includes('unable')) ||
-    lines[0] ||
-    'Unknown error';
-  return errLine.slice(0, 200);
 }
 
 /**

@@ -30,7 +30,12 @@ function parseCookies(header) {
   for (const part of header.split(';')) {
     const eq = part.indexOf('=');
     if (eq === -1) continue;
-    out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim());
+    const value = part.slice(eq + 1).trim();
+    try {
+      out[part.slice(0, eq).trim()] = decodeURIComponent(value);
+    } catch {
+      out[part.slice(0, eq).trim()] = value; // not percent-encoded, keep as is
+    }
   }
   return out;
 }
@@ -78,8 +83,13 @@ export function startWebServer(client) {
 
   // ─── Socket.io (authenticated) ───
   io.use((socket, next) => {
-    const token = parseCookies(socket.handshake.headers.cookie)[COOKIE_NAME];
-    if (isValidSession(token)) return next();
+    let valid = false;
+    try {
+      valid = isValidSession(parseCookies(socket.handshake.headers.cookie)[COOKIE_NAME]);
+    } catch (err) {
+      console.error('[WS] Handshake check failed:', err.message);
+    }
+    if (valid) return next();
     next(new Error('unauthorized'));
   });
 

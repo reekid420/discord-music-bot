@@ -32,6 +32,10 @@ const client = new Client({
   ],
 });
 
+client.on('error', (err) => {
+  console.error(`[Client] ${err?.message ?? err}`);
+});
+
 // ─── Slash commands collection ───
 client.commands = new Collection();
 
