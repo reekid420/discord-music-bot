@@ -2,6 +2,7 @@ import { BaseExtractor, Track } from 'discord-player';
 import { writeVerboseLog } from '../utils/logger.js';
 import { parseHttpUrl, runYtdlp, spawnYtdlp } from '../utils/ytdlp.js';
 import { ExpiringCache } from './ExpiringCache.js';
+import { feedPlayer } from './feedPlayer.js';
 
 // Optional cookies for age-gated / login-walled TikTok posts.
 // Set TIKTOK_COOKIES_FILE in .env to a Netscape-format cookies file.
@@ -206,17 +207,10 @@ export class TikTokExtractor extends BaseExtractor {
       });
 
       // Piping does not close the source, so end yt-dlp when ffmpeg goes away.
-      const { stdout } = stream;
-      const pipe = stdout.pipe;
-      stdout.pipe = (destination, options) => {
-        destination.once('close', () => {
-          closed = true;
-          stream.kill('SIGKILL');
-        });
-        return pipe.call(stdout, destination, options);
-      };
-
-      return stdout;
+      return feedPlayer(stream.stdout, () => {
+        closed = true;
+        stream.kill('SIGKILL');
+      });
     } catch (error) {
       writeVerboseLog('TikTokExtractor:Stream', `Failed to stream: ${error.stack || error}`);
       console.error(`[TikTokExtractor] Failed to stream: ${error.message}`);
