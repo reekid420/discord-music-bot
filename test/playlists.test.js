@@ -47,9 +47,13 @@ describe('finding a playlist by name', () => {
     expect(resolvePlaylistByName('Open', 'me').id).toBe(open.id);
   });
 
-  it('hides private ones made by others, except from a DJ', () => {
+  it('hides private ones made by others, except from a DJ of that server', () => {
     expect(resolvePlaylistByName('Secret', 'me')).toBeNull();
-    expect(resolvePlaylistByName('Secret', 'me', { djOverride: true }).id).toBe(secret.id);
+    const asDJ = (guildId) =>
+      resolvePlaylistByName('Secret', 'me', { djOverride: true, guildId });
+    expect(asDJ('1').id).toBe(secret.id);
+    expect(asDJ('2')).toBeNull();
+    expect(asDJ(undefined)).toBeNull();
   });
 
   it('leaves public ones out when only your own are asked for', () => {
@@ -146,21 +150,36 @@ describe('/playlist used by a DJ', () => {
     expect(titlesOf(playlist)).toContain('Added at home');
   });
 
-  it.fails('cannot view a private playlist made in another server', async () => {
-    expect((await run('view', 'away')).text()).not.toContain('Original');
+  it('cannot view a private playlist made in another server', async () => {
+    const text = (await run('view', 'away')).text();
+    expect(text).toContain('not found');
+    expect(text).not.toContain('Original');
   });
 
-  it.fails('does not see a private playlist made in another server in the list', async () => {
+  it('does not see a private playlist made in another server in the list', async () => {
     expect((await run('list', 'away')).text()).not.toContain(NAME);
   });
 
-  it.fails('cannot play a private playlist made in another server', async () => {
-    await run('play', 'away');
+  it('cannot play a private playlist made in another server', async () => {
+    expect((await run('play', 'away')).text()).toContain('not found');
     expect(queues.has('away')).toBe(false);
   });
 
-  it.fails('cannot add to a private playlist made in another server', async () => {
+  it('cannot add to a private playlist made in another server', async () => {
     await add('away', 'Added from away');
     expect(titlesOf(playlist)).not.toContain('Added from away');
+  });
+
+  it('still sees public playlists and their own from anywhere in the list', async () => {
+    const shared = playlistWithTracks('dashboard', 'From the web', null, ['Web song']);
+    updatePlaylist(shared.id, { is_public: true });
+    playlistWithTracks('dj', 'My own', 'home', ['Own song']);
+
+    const list = (await run('list', 'away')).text();
+    expect(list).toContain('From the web');
+    expect(list).toContain('My own');
+
+    expect((await run('view', 'away', { name: 'From the web' })).text()).toContain('Web song');
+    expect((await run('view', 'away', { name: 'My own' })).text()).toContain('Own song');
   });
 });

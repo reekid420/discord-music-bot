@@ -97,13 +97,13 @@ export function getPlaylistByName(ownerId, name) {
 }
 
 /**
- * Find any playlist by name regardless of owner — used for admin/DJ access.
- * Returns the first match (prefers exact case).
+ * Find a playlist made in one server by name, whoever owns it. Used for DJ access.
+ * The newest one wins when several people used the same name.
  */
-export function getPlaylistByNameGlobal(name) {
+export function getPlaylistByNameInGuild(name, guildId) {
   return getDb()
-    .prepare('SELECT * FROM playlists WHERE name = ? ORDER BY created_at DESC')
-    .get(name);
+    .prepare('SELECT * FROM playlists WHERE name = ? AND guild_id = ? ORDER BY created_at DESC')
+    .get(name, guildId);
 }
 
 /**
@@ -115,18 +115,19 @@ export function getPublicPlaylistByName(name) {
 
 /**
  * Standard playlist access resolution:
- *   own → public (optional) → any (DJ override)
+ *   own → public (optional) → made in this server (DJ override)
+ * The DJ override finds nothing without a guildId.
  * @param {string} name
  * @param {string} userId
- * @param {{ includePublic?: boolean, djOverride?: boolean }} [opts]
+ * @param {{ includePublic?: boolean, djOverride?: boolean, guildId?: string }} [opts]
  * @returns {object|null}
  */
 export function resolvePlaylistByName(name, userId, opts = {}) {
-  const { includePublic = true, djOverride = false } = opts;
+  const { includePublic = true, djOverride = false, guildId = null } = opts;
   return (
     getPlaylistByName(userId, name) ||
     (includePublic ? getPublicPlaylistByName(name) : null) ||
-    (djOverride ? getPlaylistByNameGlobal(name) : null) ||
+    (djOverride && guildId ? getPlaylistByNameInGuild(name, guildId) : null) ||
     null
   );
 }
@@ -135,6 +136,19 @@ export function getPlaylistById(id) {
   return getDb().prepare('SELECT * FROM playlists WHERE id = ?').get(id);
 }
 
+/**
+ * Playlists a DJ may see in one server: made there, their own, or public.
+ */
+export function getPlaylistsForDJ(userId, guildId) {
+  return getDb()
+    .prepare(
+      `SELECT * FROM playlists WHERE guild_id = ? OR owner_id = ? OR is_public = 1
+       ORDER BY created_at DESC`
+    )
+    .all(guildId, userId);
+}
+
+/** Every playlist from every server. For the dashboard only, never for a slash command. */
 export function getAllPlaylists() {
   return getDb().prepare('SELECT * FROM playlists ORDER BY created_at DESC').all();
 }

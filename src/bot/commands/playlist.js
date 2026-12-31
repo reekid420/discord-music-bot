@@ -5,7 +5,7 @@ import { isYouTubePlaylistUrl } from '../utils/urlHelpers.js';
 import {
   createPlaylist,
   getUserPlaylists,
-  getAllPlaylists,
+  getPlaylistsForDJ,
   getPlaylistByName,
   resolvePlaylistByName,
   getPlaylistTracks,
@@ -120,10 +120,11 @@ async function handleAdd(interaction) {
   const name = interaction.options.getString('name', true).trim();
   const query = interaction.options.getString('query');
 
-  // Own playlists, or any playlist for admins/DJs
+  // Own playlists, or any playlist made in this server for admins/DJs
   const playlist = resolvePlaylistByName(name, interaction.user.id, {
     includePublic: false,
     djOverride: isDJ(interaction.member),
+    guildId: interaction.guildId,
   });
 
   if (!playlist) {
@@ -212,9 +213,10 @@ async function handlePlay(interaction) {
 
   const name = interaction.options.getString('name', true).trim();
 
-  // Own → public → (DJ) any
+  // Own → public → (DJ) made in this server
   const playlist = resolvePlaylistByName(name, interaction.user.id, {
     djOverride: isDJ(interaction.member),
+    guildId: interaction.guildId,
   });
 
   if (!playlist) {
@@ -264,8 +266,10 @@ async function handlePlay(interaction) {
 async function handleList(interaction) {
   const isAdmin = isDJ(interaction.member);
 
-  // Admins/DJs see all playlists across all owners (including web-created ones)
-  const playlists = isAdmin ? getAllPlaylists() : getUserPlaylists(interaction.user.id);
+  // Admins/DJs also see public playlists and everything made in this server
+  const playlists = isAdmin
+    ? getPlaylistsForDJ(interaction.user.id, interaction.guildId)
+    : getUserPlaylists(interaction.user.id);
 
   if (playlists.length === 0) {
     return interaction.reply({
@@ -298,9 +302,10 @@ async function handleList(interaction) {
 async function handleView(interaction) {
   const name = interaction.options.getString('name', true).trim();
 
-  // Own → public → (DJ) any
+  // Own → public → (DJ) made in this server
   const playlist = resolvePlaylistByName(name, interaction.user.id, {
     djOverride: isDJ(interaction.member),
+    guildId: interaction.guildId,
   });
 
   if (!playlist) {

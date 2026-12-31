@@ -6,7 +6,7 @@ import {
   createPlaylist,
   getUserPlaylists,
   getPlaylistByName,
-  getPlaylistByNameGlobal,
+  getPlaylistByNameInGuild,
   getPublicPlaylistByName,
   getPlaylistById,
   deletePlaylist,
@@ -66,14 +66,14 @@ describe('playlists', () => {
     expect(getPlaylistById(pl.id)).toBeUndefined();
   });
 
-  it('finds playlists globally by name', () => {
-    createPlaylist('a', 'Shared Name', null);
-    createPlaylist('b', 'Shared Name', null);
-    const found = getPlaylistByNameGlobal('Shared Name');
-    expect(found).toBeTruthy();
-    expect(found.name).toBe('Shared Name');
+  it('finds playlists by name inside one server only', () => {
+    const found = createPlaylist('a', 'Shared Name', '1');
+    createPlaylist('b', 'Shared Name', '2');
+    createPlaylist('c', 'Shared Name', null);
+    expect(getPlaylistByNameInGuild('Shared Name', '1').id).toBe(found.id);
+    expect(getPlaylistByNameInGuild('Shared Name', '3')).toBeUndefined();
 
-    // Both are private, so the public lookup must not return either of them.
+    // Both are private, so the public lookup must not return any of them.
     expect(getPublicPlaylistByName('Shared Name')).toBeUndefined();
     updatePlaylist(found.id, { is_public: true });
     expect(getPublicPlaylistByName('Shared Name').id).toBe(found.id);
