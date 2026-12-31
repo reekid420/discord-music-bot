@@ -56,6 +56,17 @@ describe('uploading', () => {
     expect(getAllLocalFiles()).toEqual([]);
   });
 
+  it('keeps accents and other alphabets in the name', async () => {
+    const record = await (await upload('Café 夜に駆ける.wav', silentWav())).json();
+    expect(record.filename).toBe('Café 夜に駆ける.wav');
+    expect(record.title).toBe('Café 夜に駆ける');
+  });
+
+  it('refuses a request without a body', async () => {
+    expect((await dashboard.request('/api/upload', { method: 'POST' })).status).toBe(400);
+    expect((await dashboard.request('/api/upload/1/play', { method: 'POST' })).status).toBe(400);
+  });
+
   it('refuses a file type that is not audio', async () => {
     const res = await upload('notes.txt', silentWav());
     expect(res.ok).toBe(false);
@@ -70,18 +81,17 @@ describe('uploading', () => {
     expect(getAllLocalFiles()).toEqual([]);
   });
 
-  it.fails('tells the user why a wrong file type is refused', async () => {
+  it('tells the user why a wrong file type is refused', async () => {
     const res = await upload('notes.txt', 'text');
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(res.status).toBeLessThan(500);
-    expect((await res.json()).error).toMatch(/type|extension|format/i);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/type.*\.mp3/i);
   });
 
-  it.fails('leaves no file behind when it cannot be saved to the database', async () => {
+  it('leaves no file behind when it cannot be saved to the database', async () => {
     getDb().exec(`CREATE TRIGGER refuse_files BEFORE INSERT ON local_files
       BEGIN SELECT RAISE(ABORT, 'refused by test'); END`);
     try {
-      await upload('silence.wav', silentWav());
+      expect((await upload('silence.wav', silentWav())).status).toBe(500);
     } finally {
       getDb().exec('DROP TRIGGER refuse_files');
     }
@@ -90,6 +100,26 @@ describe('uploading', () => {
 });
 
 describe('deleting', () => {
+  it('works when the file is already gone', async () => {
+    const filepath = join(dashboard.uploadsDir, 'gone.mp3');
+    const { id } = addLocalFile({ filename: 'gone.mp3', filepath });
+    expect((await remove(id)).status).toBe(200);
+    expect(getAllLocalFiles()).toEqual([]);
+  });
+
+  it('keeps the entry when the file cannot be deleted', async () => {
+    // A folder cannot be removed as a file, whoever runs the test.
+    const filepath = join(dashboard.uploadsDir, 'stuck.mp3');
+    mkdirSync(filepath);
+    try {
+      const { id } = addLocalFile({ filename: 'stuck.mp3', filepath });
+      expect((await remove(id)).status).toBe(500);
+      expect(getAllLocalFiles()).toHaveLength(1);
+    } finally {
+      rmSync(filepath, { recursive: true });
+    }
+  });
+
   it('never touches a file outside the uploads folder', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'miyabi-test-outside-'));
     // Same beginning as the uploads folder, but a different folder.
