@@ -36,6 +36,8 @@ const PLAYLIST_TIMEOUT = { timeoutMs: 90_000 };
 // A video with an ad gets a stream address that answers 403 until `available_at`.
 const AVAILABLE_MARGIN_MS = 500;
 const MAX_AVAILABLE_WAIT_MS = 15_000;
+// Waiting longer than this is worse than using the HLS address, which has no such delay
+const MAX_WAIT_WITH_HLS_MS = 1_000;
 
 // One video with everything needed to play it
 const VIDEO_FLAGS = {
@@ -52,6 +54,18 @@ const ADDRESS_EXPIRY_MARGIN_MS = 10 * 60_000;
 /** When a stream address stops working, in milliseconds, or 0 if it does not say. */
 function addressExpiry(url) {
   return Number(url.match(/[?&/]expire[=/](\d+)/)?.[1] ?? 0) * 1000;
+}
+
+/** HLS audio in the language of the chosen format, best first (234 is high, 233 low). */
+function findHlsAudio({ formats, language }) {
+  const audio = (Array.isArray(formats) ? formats : []).filter(
+    (f) => /^23[34](-|$)/.test(f.format_id) && f.vcodec === 'none' && !f.has_drm && f.url
+  );
+  // A dubbed video lists one per language; never pick one that might be a dub
+  const isDubbed = new Set(audio.map((f) => f.language)).size > 1;
+  return audio
+    .filter((f) => (f.language && language ? f.language === language : !isDubbed))
+    .sort((a, b) => parseInt(b.format_id) - parseInt(a.format_id))[0];
 }
 
 /** Keep only what a track needs; full yt-dlp output can be over half a megabyte. */
@@ -84,13 +98,17 @@ const listEntries = (data) =>
     .filter((entry) => entry.url);
 
 /**
- * Wait until YouTube accepts requests for a stream address.
+ * How long until YouTube accepts requests for a stream address, in milliseconds.
  * @param {number | null | undefined} availableAt Unix time in seconds
  */
+function availableIn(availableAt) {
+  return Number.isFinite(availableAt) ? availableAt * 1000 - Date.now() : 0;
+}
+
+/** Wait until YouTube accepts requests for a stream address. */
 async function waitUntilAvailable(availableAt) {
-  if (!Number.isFinite(availableAt)) return;
-  const waitMs = availableAt * 1000 + AVAILABLE_MARGIN_MS - Date.now();
-  if (waitMs <= 0) return;
+  const waitMs = availableIn(availableAt) + AVAILABLE_MARGIN_MS;
+  if (!availableAt || waitMs <= 0) return;
   await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, MAX_AVAILABLE_WAIT_MS)));
 }
 
@@ -265,19 +283,24 @@ export class YoutubeDlpExtractor extends BaseExtractor {
 
   #keepAddress(pageUrl, data) {
     if (!data?.url) return null;
+    const hls = findHlsAudio(data);
     const address = {
       url: data.url,
       availableAt: data.available_at,
+      hls: hls ? { url: hls.url, availableAt: hls.available_at } : null,
+      usedHls: false,
       author: data.uploader ?? data.channel ?? '',
     };
-    this.#addresses.set(pageUrl, address, addressExpiry(data.url) - ADDRESS_EXPIRY_MARGIN_MS);
+    const expiry = Math.min(addressExpiry(data.url), (hls && addressExpiry(hls.url)) || Infinity);
+    this.#addresses.set(pageUrl, address, expiry - ADDRESS_EXPIRY_MARGIN_MS);
     return address;
   }
 
   /**
    * The stream address of a video, from the cache or a lookup in progress if possible.
    * @param {string} pageUrl
-   * @returns {Promise<{ url: string, availableAt?: number, author: string }>}
+   * @returns {Promise<{ url: string, availableAt?: number, author: string, usedHls: boolean,
+   *   hls: { url: string, availableAt?: number } | null }>}
    */
   async loadAddress(pageUrl) {
     const cached = this.#addresses.get(pageUrl);
@@ -297,9 +320,11 @@ export class YoutubeDlpExtractor extends BaseExtractor {
     return pending;
   }
 
-  /** Drop an address that did not work. */
+  /** Drop the address that did not work. If it was the HLS one, the normal one remains. */
   forgetAddress(pageUrl) {
-    this.#addresses.delete(pageUrl);
+    const address = this.#addresses.get(pageUrl);
+    if (address?.usedHls) Object.assign(address, { hls: null, usedHls: false });
+    else this.#addresses.delete(pageUrl);
   }
 
   // Returning a URL string (not a pipe) lets discord-player drive ffmpeg itself,
@@ -307,6 +332,14 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   async stream(track) {
     const address = await this.loadAddress(track.url);
     track.author ||= address.author; // stored playlists do not have it
+
+    const { hls } = address;
+    address.usedHls = Boolean(
+      hls &&
+      availableIn(address.availableAt) > MAX_WAIT_WITH_HLS_MS &&
+      availableIn(hls.availableAt) <= 0
+    );
+    if (address.usedHls) return hls.url;
     await waitUntilAvailable(address.availableAt);
     return address.url;
   }
