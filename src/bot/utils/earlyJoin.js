@@ -22,6 +22,8 @@ export async function joinEarly(player, vc, nodeOptions) {
   }
 
   return {
+    queue,
+
     /** For player.play(): stop if the queue was deleted during the lookup. */
     afterSearch: async (result) => {
       if (queue.deleted) throw new Error('Cancelled');

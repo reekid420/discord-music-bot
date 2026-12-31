@@ -265,7 +265,11 @@ export class YoutubeDlpExtractor extends BaseExtractor {
 
   #keepAddress(pageUrl, data) {
     if (!data?.url) return null;
-    const address = { url: data.url, availableAt: data.available_at };
+    const address = {
+      url: data.url,
+      availableAt: data.available_at,
+      author: data.uploader ?? data.channel ?? '',
+    };
     this.#addresses.set(pageUrl, address, addressExpiry(data.url) - ADDRESS_EXPIRY_MARGIN_MS);
     return address;
   }
@@ -273,7 +277,7 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   /**
    * The stream address of a video, from the cache or a lookup in progress if possible.
    * @param {string} pageUrl
-   * @returns {Promise<{ url: string, availableAt?: number }>}
+   * @returns {Promise<{ url: string, availableAt?: number, author: string }>}
    */
   async loadAddress(pageUrl) {
     const cached = this.#addresses.get(pageUrl);
@@ -302,6 +306,7 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   // which keeps the dashboard seek endpoint working.
   async stream(track) {
     const address = await this.loadAddress(track.url);
+    track.author ||= address.author; // stored playlists do not have it
     await waitUntilAvailable(address.availableAt);
     return address.url;
   }

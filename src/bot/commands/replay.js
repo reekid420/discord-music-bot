@@ -1,10 +1,11 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { QueryType } from 'discord-player';
 import { getMemberVoiceChannel } from '../utils/permissions.js';
-import { useQueue } from 'discord-player';
 import { getQueueSnapshot } from '../../db/database.js';
 import { queueOptions } from '../utils/queueOptions.js';
+import { queueSavedTracks } from '../player/savedTracks.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
+
+const MIN_RESUME_MS = 5_000;
 
 export const data = new SlashCommandBuilder()
   .setName('replay')
@@ -30,62 +31,50 @@ export async function execute(interaction) {
   const refusal = claimVoiceChannel(interaction, vc);
   if (refusal) return interaction.reply({ content: refusal, flags: MessageFlags.Ephemeral });
 
-  await interaction.deferReply();
-
-  const player = interaction.client.player;
-  const urls = [];
-  if (snapshot.current?.url) urls.push(snapshot.current.url);
-  for (const t of snapshot.tracks || []) {
-    if (t.url) urls.push(t.url);
-  }
-
-  if (urls.length === 0) {
-    return interaction.followUp({ content: '❌ Saved queue is empty.' });
-  }
-
-  let restored = 0;
-  let firstTrack = null;
-  for (const url of urls) {
-    try {
-      const result = await player.play(vc, url, {
-        nodeOptions: queueOptions(
-          interaction.guildId,
-          { channel: interaction.channel, guild: interaction.guild },
-          snapshot.volume || 80
-        ),
-        searchEngine: QueryType.AUTO,
-      });
-      restored++;
-      if (!firstTrack && result.track) firstTrack = result.track;
-    } catch (err) {
-      console.warn(`[Replay] Skipping ${url}: ${err.message?.split('\n')[0]}`);
-    }
-  }
-
-  if (restored === 0) {
-    return interaction.followUp({
-      content: '❌ Could not restore any tracks (sources may have expired).',
+  const queue = interaction.client.player.queues.get(interaction.guildId);
+  if (queue?.currentTrack || queue?.tracks.size > 0) {
+    return interaction.reply({
+      content: '❌ Something is already playing. Use /stop first, then /replay.',
+      flags: MessageFlags.Ephemeral,
     });
   }
 
-  // Resume the interrupted track near where it left off
-  if (snapshot.position > 5000) {
-    const queue = useQueue(interaction.guildId);
-    if (queue?.currentTrack && snapshot.current?.url === queue.currentTrack.url) {
-      try {
-        await queue.node.seek(Math.floor(snapshot.position));
-      } catch {
-        /* seeking not supported for this source */
-      }
-    }
+  await interaction.deferReply();
+
+  const saved = [snapshot.current, ...(snapshot.tracks || [])].filter((t) => t?.url);
+  if (saved.length === 0) {
+    return interaction.followUp({ content: '❌ Saved queue is empty.' });
+  }
+
+  // Continue the interrupted track near where it left off
+  const interrupted = snapshot.current?.url && snapshot.position > MIN_RESUME_MS;
+  const { added, cancelled, first } = await queueSavedTracks({
+    player: interaction.client.player,
+    vc,
+    nodeOptions: queueOptions(
+      interaction.guildId,
+      { channel: interaction.channel, guild: interaction.guild },
+      snapshot.volume || 80
+    ),
+    saved,
+    startAt: interrupted ? Math.floor(snapshot.position) : 0,
+  });
+
+  if (cancelled) {
+    return interaction.followUp({ content: '⏹️ Playback request cancelled.' });
+  }
+  if (added === 0) {
+    return interaction.followUp({
+      content: '❌ Could not restore any tracks (sources may have expired).',
+    });
   }
 
   const embed = new EmbedBuilder()
     .setColor(0x7c3aed)
     .setTitle('🔁 Queue Restored')
     .setDescription(
-      `Restored **${restored}/${urls.length}** tracks.` +
-        (firstTrack ? `\n\n▶️ Resuming: [${firstTrack.title}](${firstTrack.url})` : '')
+      `Restored **${added}/${saved.length}** tracks.` +
+        (first ? `\n\n▶️ Resuming: [${first.title}](${first.url})` : '')
     )
     .setTimestamp();
 

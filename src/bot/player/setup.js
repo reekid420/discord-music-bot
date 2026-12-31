@@ -3,11 +3,17 @@ import { DefaultExtractors } from '@discord-player/extractor';
 import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
 import { YoutubeDlpExtractor } from './YoutubeDlpExtractor.js';
-import { captureQueueSnapshot, clearQueueSnapshot } from '../utils/queuePersist.js';
+import {
+  captureQueueSnapshot,
+  clearQueueSnapshot,
+  savePlayingQueues,
+} from '../utils/queuePersist.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
 import { createPrefetcher } from './prefetch.js';
 import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
+
+const SAVE_INTERVAL_MS = 15_000;
 
 /** Voice did not become ready within the library's connection timeout. */
 function isVoiceTimeout(queue, error) {
@@ -130,6 +136,8 @@ export async function setupPlayer(client) {
     writeVerboseLog('PlayerEvent:error', `General error: ${error.stack || error}`);
     console.error(`[Player] General error in ${queue.guild?.name ?? 'unknown'}:`, error.message);
   });
+
+  setInterval(() => savePlayingQueues(player), SAVE_INTERVAL_MS).unref();
 
   return player;
 }

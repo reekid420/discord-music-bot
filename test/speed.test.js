@@ -181,7 +181,7 @@ it('marks live streams, and keeps the fields the dashboard reads', async () => {
 
 describe('prefetching', () => {
   const queueWith = (...urls) => ({
-    currentTrack: {},
+    isPlaying: () => true,
     tracks: { store: urls.map((url) => ({ url })) },
   });
 
@@ -214,7 +214,7 @@ describe('prefetching', () => {
   it('does nothing before a track plays or after the queue is gone', async () => {
     const load = vi.fn();
     const prefetchNext = createPrefetcher(load);
-    prefetchNext({ ...queueWith('a'), currentTrack: null });
+    prefetchNext({ ...queueWith('a'), isPlaying: () => false });
     prefetchNext({ ...queueWith('a'), deleted: true });
     await settle();
     expect(load).not.toHaveBeenCalled();

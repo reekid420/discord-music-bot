@@ -18,7 +18,7 @@ export function createPrefetcher(loadAddress) {
     // Queues added during the loop are visited too
     for (const queue of waiting) {
       waiting.delete(queue);
-      const next = !queue.deleted && queue.currentTrack && queue.tracks.store[0];
+      const next = !queue.deleted && queue.isPlaying() && queue.tracks.store[0];
       if (!next || tried.has(next)) continue;
       tried.add(next);
       try {

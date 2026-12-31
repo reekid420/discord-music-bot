@@ -15,6 +15,7 @@ import {
 } from '../../db/database.js';
 import { truncate } from '../utils/formatters.js';
 import { queueOptions } from '../utils/queueOptions.js';
+import { queueSavedTracks } from '../player/savedTracks.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
 
 export const data = new SlashCommandBuilder()
@@ -232,25 +233,18 @@ async function handlePlay(interaction) {
 
   await interaction.deferReply();
 
-  const player = interaction.client.player;
-  let added = 0;
-
-  for (const t of tracks) {
-    try {
-      await player.play(vc, t.url, {
-        nodeOptions: queueOptions(interaction.guildId, {
-          channel: interaction.channel,
-          guild: interaction.guild,
-        }),
-        requestedBy: interaction.user,
-        // Treat stored entries as direct URLs/auto-detect so they never
-        // trigger a keyword search that could pull in a YouTube Mix.
-        searchEngine: QueryType.AUTO,
-      });
-      added++;
-    } catch (err) {
-      console.warn(`[Playlist] Failed to enqueue ${t.title}: ${err.message}`);
-    }
+  const { added, cancelled } = await queueSavedTracks({
+    player: interaction.client.player,
+    vc,
+    nodeOptions: queueOptions(interaction.guildId, {
+      channel: interaction.channel,
+      guild: interaction.guild,
+    }),
+    saved: tracks.map((t) => ({ ...t, durationMs: t.duration_ms })),
+    requestedBy: interaction.user,
+  });
+  if (cancelled) {
+    return interaction.followUp({ content: '⏹️ Playback request cancelled.' });
   }
 
   await interaction.followUp(
