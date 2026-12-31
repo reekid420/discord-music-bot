@@ -21,7 +21,10 @@ vi.mock('discord-player', async (importOriginal) => ({
 }));
 
 // Only the player's events matter here, so no real music source is loaded.
-vi.mock('@discord-player/extractor', () => ({ DefaultExtractors: [] }));
+vi.mock('@discord-player/extractor', async (importOriginal) => ({
+  ...(await importOriginal()),
+  DefaultExtractors: [],
+}));
 vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: () => {} }));
 const extractor = vi.hoisted(() => async (name, id) => {
   const { BaseExtractor } = await import('discord-player');

@@ -1,8 +1,9 @@
 import { Player } from 'discord-player';
-import { DefaultExtractors } from '@discord-player/extractor';
+import { AttachmentExtractor, DefaultExtractors } from '@discord-player/extractor';
 import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
 import { YoutubeDlpExtractor } from './YoutubeDlpExtractor.js';
+import { WebFileExtractor } from './WebFileExtractor.js';
 import { captureQueueSnapshot, clearQueueSnapshot } from '../utils/queuePersist.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
@@ -23,8 +24,11 @@ export async function setupPlayer(client) {
     skipFFmpeg: false,
   });
 
-  // Register default extractors (SoundCloud, Spotify bridge, Attachment/File, etc.)
-  await player.extractors.loadMulti(DefaultExtractors);
+  // Register default extractors (SoundCloud, Spotify bridge, etc.)
+  await player.extractors.loadMulti(DefaultExtractors.filter((ext) => ext !== AttachmentExtractor));
+
+  // Uploads, and links to files, which are verified before they play
+  await player.extractors.register(WebFileExtractor, {});
 
   // Register custom TikTok extractor
   await player.extractors.register(TikTokExtractor, {});
