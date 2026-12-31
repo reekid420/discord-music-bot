@@ -24,7 +24,11 @@ export function sendNotice(queue, content) {
     .catch((err) => console.error(`[Player] Could not send notice: ${err?.message ?? err}`));
 }
 
-export function createPlaybackGuard() {
+/**
+ * @param {{ onFailure?: (track: import('discord-player').Track) => void }} [options]
+ *   `onFailure` runs after each failed attempt
+ */
+export function createPlaybackGuard({ onFailure = () => {} } = {}) {
   /** @type {WeakMap<object, { startMs: number, failed: boolean, noStream: boolean }>} */
   const states = new WeakMap();
   /** @type {WeakMap<object, number>} failed attempts per track */
@@ -114,6 +118,7 @@ export function createPlaybackGuard() {
         return;
       }
 
+      onFailure(track);
       const failures = (attempts.get(track) ?? 0) + 1;
       if (failures >= MAX_ATTEMPTS) {
         giveUp(queue, track);

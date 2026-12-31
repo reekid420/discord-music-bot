@@ -19,6 +19,7 @@ class Client {
       throw new Error('Connect Timeout Error (attempted address: discord.com:443, timeout: 10000ms)');
     }
     if (scenario === 'invalid-token') throw new Error('An invalid token was provided.');
+    if (scenario === 'shutdown') return setTimeout(() => process.kill(process.pid, 'SIGTERM'), 50);
     clearInterval(dashboard);
     return 'mock-token';
   }
@@ -39,6 +40,9 @@ const mocks = {
       if (scenario === 'setup-failure') throw new Error('Player setup failed');
       return {};
     },
+  },
+  './utils/queuePersist.js': {
+    savePlayingQueues() { console.log('[Test] Queues saved'); },
   },
   '../web/server.js': {
     startWebServer() {
@@ -100,6 +104,12 @@ test('successful login completes without a fatal error', () => {
   assert.match(result.stdout, /\[Test\] Dashboard started/);
   assert.match(result.stdout, /\[Boot\] Discord client logged in/);
   assert.doesNotMatch(result.stderr, /\[Boot\].*(?:failed|Fatal error)/);
+});
+
+test('SIGTERM saves the queues once and exits cleanly', () => {
+  const result = boot('shutdown');
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.split('[Test] Queues saved').length, 2);
 });
 
 test('player setup failures still exit nonzero before starting the dashboard', () => {
