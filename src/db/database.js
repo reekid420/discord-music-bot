@@ -43,15 +43,34 @@ export function getDb() {
 
 // ─── Guild Settings ───
 
+/** What a server gets until someone changes a setting. Keep equal to the defaults in schema.sql. */
+const DEFAULT_GUILD_SETTINGS = {
+  dj_role_id: null,
+  vote_threshold: 0.51,
+  auto_leave_s: 300,
+  default_volume: 80,
+};
+
+/** Allowed values, shared by /settings and the dashboard. */
+export const SETTING_RANGES = {
+  vote_threshold: { min: 0.01, max: 1 },
+  auto_leave_s: { min: 0, max: 3600 },
+  default_volume: { min: 1, max: 100 },
+};
+
+/** Read a server's settings, or the defaults. Reading never stores anything. */
 export function getGuildSettings(guildId) {
-  const row = getDb().prepare('SELECT * FROM guild_settings WHERE guild_id = ?').get(guildId);
-  if (row) return row;
-  // Create defaults if not found
-  getDb().prepare('INSERT OR IGNORE INTO guild_settings (guild_id) VALUES (?)').run(guildId);
-  return getDb().prepare('SELECT * FROM guild_settings WHERE guild_id = ?').get(guildId);
+  return (
+    getDb().prepare('SELECT * FROM guild_settings WHERE guild_id = ?').get(guildId) ?? {
+      guild_id: guildId,
+      ...DEFAULT_GUILD_SETTINGS,
+      created_at: null,
+    }
+  );
 }
 
 export function updateGuildSettings(guildId, settings) {
+  getDb().prepare('INSERT OR IGNORE INTO guild_settings (guild_id) VALUES (?)').run(guildId);
   const current = getGuildSettings(guildId);
   const merged = { ...current, ...settings };
   getDb()

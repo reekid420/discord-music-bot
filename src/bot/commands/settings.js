@@ -1,5 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { updateGuildSettings } from '../../db/database.js';
+import { SETTING_RANGES, updateGuildSettings } from '../../db/database.js';
 
 export const data = new SlashCommandBuilder()
   .setName('settings')
@@ -20,6 +20,9 @@ export const data = new SlashCommandBuilder()
   .addStringOption((opt) =>
     opt.setName('value').setDescription('New value for the setting').setRequired(true)
   );
+
+const inRange = (key, value) =>
+  value >= SETTING_RANGES[key].min && value <= SETTING_RANGES[key].max;
 
 export async function execute(interaction) {
   const key = interaction.options.getString('key', true);
@@ -43,7 +46,7 @@ export async function execute(interaction) {
 
       case 'vote_threshold': {
         const pct = parseFloat(value);
-        if (isNaN(pct) || pct < 1 || pct > 100) {
+        if (!inRange('vote_threshold', pct / 100)) {
           return interaction.reply({
             content: '❌ Threshold must be 1-100 (percentage).',
             flags: MessageFlags.Ephemeral,
@@ -56,7 +59,7 @@ export async function execute(interaction) {
 
       case 'auto_leave': {
         const seconds = parseInt(value, 10);
-        if (isNaN(seconds) || seconds < 0 || seconds > 3600) {
+        if (!inRange('auto_leave_s', seconds)) {
           return interaction.reply({
             content: '❌ Timeout must be 0-3600 seconds.',
             flags: MessageFlags.Ephemeral,
@@ -69,7 +72,7 @@ export async function execute(interaction) {
 
       case 'default_volume': {
         const vol = parseInt(value, 10);
-        if (isNaN(vol) || vol < 1 || vol > 100) {
+        if (!inRange('default_volume', vol)) {
           return interaction.reply({ content: '❌ Volume must be 1-100.', flags: MessageFlags.Ephemeral });
         }
         updateGuildSettings(interaction.guildId, { default_volume: vol });

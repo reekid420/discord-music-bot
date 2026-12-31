@@ -31,7 +31,7 @@ import { useTempDatabase } from './helpers/database.js';
 useTempDatabase();
 
 describe('guild settings', () => {
-  it('creates defaults on first access', () => {
+  it('returns defaults until something is saved', () => {
     const s = getGuildSettings('111');
     expect(s.guild_id).toBe('111');
     expect(s.dj_role_id).toBeNull();
