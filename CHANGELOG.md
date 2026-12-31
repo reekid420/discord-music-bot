@@ -13,9 +13,21 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 - The files in `docs/` have lowercase names and match the code again.
 - `docs/CHANGELOG-2026-08.md` is now [docs/debugging-2026-08.md](docs/debugging-2026-08.md).
 
-## [Startup and search] - 2026-11-11
+## [Failed replies and links] - 2026-12-31
 
 This is the version on the production host.
+
+### Changed
+
+- `/extract` and the TikTok and YouTube extractors only accept web links. `/extract` says so when the text is not a link.
+- `/extract` answers a failed download with a plain sentence. The details are in the log.
+
+### Fixed
+
+- A reply that Discord no longer accepts is logged. Before, it could stop the bot.
+- A failed TikTok stream and an unusual browser cookie no longer stop the bot.
+
+## [Startup and search] - 2026-11-11
 
 ### Added
 

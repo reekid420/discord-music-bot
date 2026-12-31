@@ -27,8 +27,13 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 | `searchFallback.test.js` | When to retry on SoundCloud |
 | `urlHelpers.test.js` | Recognizing links, choosing a search engine |
 | `voteSkip.test.js` | Vote counting |
+| `ytdlp.test.js` | Which links and searches may go to yt-dlp |
+| `extractors.test.js` | YouTube and TikTok links, and a failed stream, with a fake yt-dlp |
+| `extract.test.js` | `/extract` with links and with other text |
+| `events.test.js` | Replies that Discord refuses |
+| `dashboardSocket.test.js` | Unusual cookies on the live connection |
 
-Nothing covers the slash commands, the REST routes, the dashboard page or real playback.
+Nothing covers most slash commands, the REST routes, the dashboard page or real playback.
 
 ## Smoke test
 

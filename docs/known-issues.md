@@ -1,13 +1,13 @@
 # Known issues
 
-Updated December 31, 2026, for commit `cb95f84`. Remove an entry in the same change that fixes it.
+Updated December 31, 2026, for commit `6d0b34e`. Remove an entry in the same change that fixes it.
 
 "Seen" means it happened on the live bot or in a local test. "From the code" means someone read it there and nobody has reproduced it.
 
 ## Playback and commands
 
-- **A late reply can crash the whole bot.** Seen on December 19, 2026. Discord gives a command 3 seconds to answer. `/play` answered later, which failed. The error handler in `src/bot/events/interactionCreate.js` then tried to reply too, and that error stopped the process. Why the first answer was late is not known. systemd restarts the bot, and `/replay` brings the queue back.
-- **Skips and stream failures look the same in the log.** Seen eleven times since November 11. The bot writes "Track skipped (stream error?)" for both.
+- **`/play` sometimes answers Discord too late.** Seen on December 19, 2026. Discord gives a command 3 seconds. The person then sees "The application did not respond". Why it was late is not known. It no longer stops the bot.
+- **Skips and stream failures look the same in the log.** Seen eleven times since November 11. All eleven were people skipping or seeking past the end. The bot writes "Track skipped (stream error?)" for both.
 - **Auto-leave above 300 seconds, or 0 for never, probably has no effect.** From the code. The player has its own fixed limit of 300 seconds. [Architecture](architecture.md#leaving-an-empty-channel) explains it.
 - **`/replay` often starts the track too early.** From the code. The position is only saved when a track starts, is added or is skipped. `/remove` and `/shuffle` do not save the queue at all.
 - **`/replay` adds to a queue that is playing.** From the code. Restored tracks have no requester, so only a DJ can remove them.
@@ -16,7 +16,7 @@ Updated December 31, 2026, for commit `cb95f84`. Remove an entry in the same cha
 - **`/extract` does not use the cookie files.** From the code. YouTube limits and age-restricted TikToks can fail there while `/play` works. A failed download can also leave files in the temporary folder.
 - **`/playlist list` and `/playlist view` may fail for long lists.** From the code. They put everything in one message, and Discord caps its length.
 - **Importing a playlist twice adds every track twice.** From the code. A comment there says duplicates are skipped, but they are not.
-- **Some errors show raw text to users.** From the code: `play.js:84`, `playlist.js:184`, and `extract.js:145` and `extract.js:202`, all in `src/bot/commands/`.
+- **Some errors show raw text to users.** From the code: `play.js` and `playlist.js` in `src/bot/commands/`.
 
 ## Dashboard
 
@@ -39,7 +39,7 @@ Updated December 31, 2026, for commit `cb95f84`. Remove an entry in the same cha
 
 ## Not tested
 
-- No automated test covers slash commands, routes, the dashboard page or real playback.
+- No automated test covers the routes, the dashboard page, real playback or most slash commands.
 - The PM2 setup has not been checked. The production host uses systemd.
 - [Going back to an older version](deployment.md#go-back-to-an-older-version) has not been tried.
 - The bot has no load test. Two servers use it.

@@ -13,21 +13,21 @@ Updated December 31, 2026, about 12:30 AM Eastern. If this page disagrees with `
 
 ### What is live
 
-- The production host runs commit `cb95f84` from November 11, 2026. That is also `main` on GitHub at the time of writing.
+- The production host runs commit `6d0b34e` since December 31, 2026, 12:24 AM Eastern. It logged in to Discord and serves both servers. Nobody has played a song on it yet.
 - It runs under systemd with the unit file in this repo. The bot and the dashboard are one process, so a restart stops the music in every server and takes the dashboard down for a moment.
 - Two Discord servers use it.
 
 ### What you can rely on
 
-- Lint is clean and all 52 tests pass at `cb95f84`, on Node 26.15 and pnpm 12.8.1. There are 48 Vitest tests and 4 startup tests. [Development](development.md#what-the-tests-cover) says what they cover.
+- Lint is clean and all 125 tests pass at `6d0b34e`, on Node 26.15 and pnpm 12.8.1. There are 121 Vitest tests and 4 startup tests. [Development](development.md#what-the-tests-cover) says what they cover.
 - When Discord is unreachable at boot, the bot exits and systemd starts it again after 10 seconds. The logs since November 11 show this eight times, and it recovered every time.
 - The status codes and errors in the [REST table](CONTRACT.md#rest-routes) were checked on December 31 against a local dashboard with no Discord connection. Successful playback was not part of that check.
 
 ### What is not proven
 
-- No test plays audio, searches YouTube, SoundCloud or TikTok, runs a slash command, or opens the dashboard in a browser.
-- On December 19 the whole bot crashed when `/play` answered Discord too late. Why it was late is not known. [Known issues](known-issues.md#playback-and-commands) explains the crash.
-- The logs since November 11 have eleven "Track skipped (stream error?)" lines. The bot writes the same line when a person skips, so nobody knows how many were failures.
+- No test plays audio, searches YouTube, SoundCloud or TikTok for real, or opens the dashboard in a browser.
+- On December 19 `/play` answered Discord too late, and that stopped the bot. A late answer is now only logged. Why it was late is still not known.
+- The logs since November 11 have eleven "Track skipped (stream error?)" lines. All eleven were people skipping or seeking past the end. The log should say so.
 - Going back to an older version has not been tried. [Deployment](deployment.md#go-back-to-an-older-version) has the steps.
 
 [Known issues](known-issues.md) has the full list.
@@ -40,11 +40,10 @@ Updated December 31, 2026, about 12:30 AM Eastern. If this page disagrees with `
 
 ## Next steps
 
-1. Fix the December 19 crash. The error handler must not throw when Discord no longer accepts the reply.
-2. Make playback more reliable. Start by telling a user's skip and a failed stream apart in the log, so failures can be counted.
-3. Make `/play` faster. Measure where the time goes first. Nobody has.
-4. Fix the other bugs in [known issues](known-issues.md).
-5. Check the dependency advisories. `pnpm audit` lists many, and nobody has checked which ones this bot can reach.
+1. Make playback more reliable. Start by telling a user's skip and a failed stream apart in the log.
+2. Make `/play` faster. It typically takes about 6 seconds, nearly all of it in two yt-dlp runs.
+3. Fix the other bugs in [known issues](known-issues.md).
+4. Update the packages, then test real playback.
 
 ## What the owner has decided
 
@@ -53,6 +52,7 @@ Updated December 31, 2026, about 12:30 AM Eastern. If this page disagrees with `
 - December 31, 2026: fixes that pass the tests may be pushed to the public GitHub repo.
 - December 31, 2026: restarting or changing the live bot needs his OK each time.
 - December 31, 2026: playback reliability comes first, then a faster `/play`. He did not pick dashboard looks or new features.
+- December 31, 2026: `/play` is refused when the bot is playing in another voice channel. Not built yet.
 - Subagents run on Opus 5.6. GPT-6.3 Astra is for work that really needs it.
 
 Add new decisions here with their date.

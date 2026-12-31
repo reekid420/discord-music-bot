@@ -45,7 +45,7 @@ The dashboard is up before the login finishes, so for a moment it can show no se
 | Discord | `discord.js` 14 |
 | Playback and queues | `discord-player` 7 |
 | SoundCloud, Spotify, Apple Music, Vimeo, ReverbNation, files | `@discord-player/extractor` |
-| YouTube and TikTok | our own extractors on `youtube-dl-exec`, which runs yt-dlp |
+| YouTube and TikTok | our own extractors on `src/bot/utils/ytdlp.js`, the only file that starts yt-dlp (through `youtube-dl-exec`) |
 | Web server and live updates | `express` 5, `socket.io` 4 |
 | Uploads | `multer`, and `mediaplex` to check the audio |
 | Database | `better-sqlite3` |
