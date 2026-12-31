@@ -4,6 +4,10 @@
   "description": "DJ Miyabi — Discord music bot with web dashboard",
   "main": "src/bot/index.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.18",
+    "pnpm": ">=11"
+  },
   "scripts": {
     "start": "node src/bot/index.js",
     "deploy": "node src/bot/deploy-commands.js",
@@ -25,24 +29,24 @@
   "dependencies": {
     "@discord-player/extractor": "^7.2.0",
     "@discordjs/voice": "^0.19.2",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^12.11.1",
     "cookie-parser": "^1.4.7",
     "discord-player": "^7.2.0",
-    "discord.js": "^14.27.0",
-    "dotenv": "^17.4.1",
-    "express": "^5.2.1",
+    "discord.js": "^14.29.0",
+    "dotenv": "^17.4.2",
+    "express": "^5.3.0",
     "mediaplex": "^1.0.0",
-    "multer": "^2.1.1",
+    "multer": "^2.5.0",
     "opusscript": "^0.1.1",
-    "socket.io": "^4.8.3",
-    "sodium-native": "^5.1.0",
-    "youtube-dl-exec": "^3.1.12"
+    "socket.io": "^4.8.4",
+    "sodium-native": "^5.3.0",
+    "youtube-dl-exec": "^3.1.20"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "eslint": "^10.9.0",
-    "globals": "^17.11.0",
-    "prettier": "^3.9.6",
-    "vitest": "^4.1.11"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "vitest": "^4.1.12"
   }
 }
