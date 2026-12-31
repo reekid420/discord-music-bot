@@ -1,7 +1,7 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { getMemberVoiceChannel, isDJ } from '../utils/permissions.js';
 import { QueryType, useQueue } from 'discord-player';
-import { isYouTubePlaylistUrl, pickSearchEngine } from '../utils/urlHelpers.js';
+import { isPlaylistUrl, pickSearchEngine } from '../utils/urlHelpers.js';
 import {
   createPlaylist,
   getUserPlaylists,
@@ -166,8 +166,8 @@ async function handleAdd(interaction) {
       });
       if (!result || !result.tracks.length) {
         return interaction.followUp({
-          content: isYouTubePlaylistUrl(query)
-            ? '❌ No tracks found in that YouTube playlist.'
+          content: isPlaylistUrl(query)
+            ? '❌ No tracks found in that playlist or album.'
             : '❌ No results found for that query.',
         });
       }

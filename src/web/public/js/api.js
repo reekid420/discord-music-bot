@@ -65,8 +65,18 @@ let messageTimer;
 /** Show a failure in the small message at the bottom of the page. */
 export function showError(err) {
   if (err.status === 401) return; // the login form is open instead
+  showMessage(err.message, false);
+}
+
+/** Say there how something went that did not fail. */
+export function showNotice(text) {
+  showMessage(text, true);
+}
+
+function showMessage(text, isNotice) {
   const el = $('#error-message');
-  el.textContent = err.message;
+  el.textContent = text;
+  el.classList.toggle('notice', isNotice);
   el.hidden = false;
   clearTimeout(messageTimer);
   messageTimer = setTimeout(hideError, MESSAGE_MS);

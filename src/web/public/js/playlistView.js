@@ -1,5 +1,5 @@
-import { state, $, escapeHtml, isYouTubePlaylistUrl } from './state.js';
-import { request, showError } from './api.js';
+import { state, $, escapeHtml, importResultText, isPlaylistUrl } from './state.js';
+import { request, showError, showNotice } from './api.js';
 
 export async function loadPlaylists() {
   try {
@@ -151,22 +151,20 @@ $('#playlist-delete-btn').addEventListener('click', async () => {
     btn.textContent = '⏳';
 
     try {
-      // YouTube playlist URL → bulk import
-      if (isYouTubePlaylistUrl(query)) {
+      // Playlist or album URL → bulk import
+      if (isPlaylistUrl(query)) {
         const data = await request(`/api/playlists/${playlistId}/import`, {
           method: 'POST',
           body: { url: query },
         });
 
-        const label = data.playlistTitle ? `"${data.playlistTitle}"` : 'playlist';
-        btn.textContent = `✅ ${data.added} tracks`;
-        btn.title = `Imported ${data.added} of ${data.total} tracks from ${label}`;
+        showNotice(importResultText(data));
+        btn.textContent = '✅';
         input.value = '';
         refreshPlaylist(playlistId);
         setTimeout(() => {
           btn.textContent = originalText;
           btn.disabled = false;
-          btn.title = '';
         }, 3000);
         return;
       }

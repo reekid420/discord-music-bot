@@ -160,6 +160,7 @@ export function fakeInteraction({ client, member, subcommand = null, options = {
     options: {
       getSubcommand: () => subcommand,
       getString: (name) => options[name] ?? null,
+      getInteger: (name) => options[name] ?? null,
     },
     deferReply: vi.fn(async () => {
       interaction.deferred = true;

@@ -4,24 +4,30 @@ const YOUTUBE_HOSTS = new Set([
   'music.youtube.com',
   'm.youtube.com',
 ]);
+const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
+const SPOTIFY_HOSTS = new Set(['open.spotify.com', 'embed.spotify.com']);
 
 /**
- * Returns true if the query is a YouTube playlist or mix URL
- * (i.e. has a `list` query param on a youtube.com domain).
- * This is used to select the right discord-player QueryType so we pass
- * YouTube playlist URLs through as AUTO (full playlist load) while
- * plain text searches stay as YOUTUBE_SEARCH (single-track, no Mix dump).
+ * Whether a query is a link to a playlist, mix or album on YouTube, SoundCloud or Spotify.
+ * The dashboard page has a copy in src/web/public/js/state.js. Change both.
  *
  * @param {string} query
  * @returns {boolean}
  */
-export function isYouTubePlaylistUrl(query) {
+export function isPlaylistUrl(query) {
+  let url;
   try {
-    const u = new URL(query);
-    return YOUTUBE_HOSTS.has(u.hostname) && u.searchParams.has('list');
+    url = new URL(query);
   } catch {
     return false;
   }
+  if (!/^https?:$/.test(url.protocol)) return false;
+  if (YOUTUBE_HOSTS.has(url.hostname)) return url.searchParams.has('list');
+  if (SOUNDCLOUD_HOSTS.has(url.hostname)) return /^\/[\w-]+\/sets\/[\w-]/.test(url.pathname);
+  if (SPOTIFY_HOSTS.has(url.hostname)) {
+    return /^\/(intl-[a-z]+\/)?(playlist|album)\/\w/i.test(url.pathname);
+  }
+  return false;
 }
 
 /**
@@ -35,15 +41,14 @@ export function isUrl(query) {
 
 /**
  * Pick the right discord-player QueryType for a query string:
- * - YouTube playlist URL → AUTO  (loads full playlist)
- * - Any other URL        → AUTO  (direct link, extractor auto-detects)
- * - Plain text search    → YOUTUBE_SEARCH  (single result, no Mix)
+ * - Any URL           → AUTO  (loads a full playlist, extractor auto-detects)
+ * - Plain text search → YOUTUBE_SEARCH  (single result, no Mix)
  *
  * @param {string} query
  * @param {import('discord-player').QueryType} QueryType
  * @returns {string}
  */
 export function pickSearchEngine(query, QueryType) {
-  if (isYouTubePlaylistUrl(query) || isUrl(query)) return QueryType.AUTO;
+  if (isUrl(query)) return QueryType.AUTO;
   return QueryType.YOUTUBE_SEARCH;
 }

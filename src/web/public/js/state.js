@@ -54,13 +54,36 @@ export function pickGuild(guilds, rememberedId) {
 }
 
 const YOUTUBE_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'];
+const SOUNDCLOUD_HOSTS = ['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com'];
+const SPOTIFY_HOSTS = ['open.spotify.com', 'embed.spotify.com'];
 
-// Detect a YouTube playlist/mix URL (has a `list` param on a YouTube site)
-export function isYouTubePlaylistUrl(query) {
+/**
+ * Whether a query is a link to a playlist, mix or album on YouTube, SoundCloud or Spotify.
+ * The bot has a copy in src/bot/utils/urlHelpers.js. Change both.
+ */
+export function isPlaylistUrl(query) {
+  let url;
   try {
-    const u = new URL(query);
-    return YOUTUBE_HOSTS.includes(u.hostname) && u.searchParams.has('list');
+    url = new URL(query);
   } catch {
     return false;
   }
+  if (!/^https?:$/.test(url.protocol)) return false;
+  if (YOUTUBE_HOSTS.includes(url.hostname)) return url.searchParams.has('list');
+  if (SOUNDCLOUD_HOSTS.includes(url.hostname)) return /^\/[\w-]+\/sets\/[\w-]/.test(url.pathname);
+  if (SPOTIFY_HOSTS.includes(url.hostname)) {
+    return /^\/(intl-[a-z]+\/)?(playlist|album)\/\w/i.test(url.pathname);
+  }
+  return false;
+}
+
+/** What the page says after importing a playlist or album. `total` counts the tracks found. */
+export function importResultText({ added, skipped, total, cut, playlistTitle }) {
+  // Spotify titles can contain line breaks
+  const title = playlistTitle?.replace(/\s+/g, ' ').trim();
+  const from = title ? `"${title}"` : 'that link';
+  let text = `Added ${added} ${added === 1 ? 'track' : 'tracks'} from ${from}.`;
+  if (skipped) text += ` Skipped ${skipped} already in this playlist.`;
+  if (cut) text += ` Left out the last ${cut}: only the first ${total - cut} of ${total} are read.`;
+  return text;
 }
