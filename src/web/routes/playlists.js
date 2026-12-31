@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { QueryType } from 'discord-player';
+import { queueSavedTracks } from '../../bot/player/savedTracks.js';
 import { resolveVoiceChannel, queueNodeDefaults } from '../helpers.js';
 import {
   getAllPlaylists,
@@ -131,22 +132,18 @@ export function playlistRoutes(client) {
     const vc = await resolveVoiceChannel(client, guild);
     if (!vc) return res.status(400).json({ error: 'No voice channel to join' });
 
-    const nodeOptions = { metadata: { guild }, ...queueNodeDefaults(guildId) };
-    let added = 0;
-    for (const t of tracks) {
-      try {
-        await client.player.play(vc, t.url, {
-          nodeOptions,
-          // Treat stored URLs as direct links; avoids keyword-search Mix resolution
-          searchEngine: QueryType.AUTO,
-        });
-        added++;
-      } catch (err) {
-        console.warn(`[Web Playlist] Failed to enqueue ${t.title}: ${err.message}`);
-      }
+    try {
+      const { added } = await queueSavedTracks({
+        player: client.player,
+        vc,
+        nodeOptions: queueNodeDefaults(guildId),
+        saved: tracks.map((t) => ({ ...t, durationMs: t.duration_ms })),
+      });
+      res.json({ success: true, added, total: tracks.length });
+    } catch (err) {
+      console.error('[Web Playlist] Play failed:', err);
+      res.status(500).json({ error: 'Failed to play playlist' });
     }
-
-    res.json({ success: true, added, total: tracks.length });
   });
 
   // POST /api/playlists/:id/import — bulk-import tracks from a YouTube playlist URL
