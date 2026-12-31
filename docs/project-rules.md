@@ -15,8 +15,10 @@ If a fix could reasonably work in two ways that users would notice, ask which on
 | Fix a bug | Not needed |
 | Push a fix that passes the checks to GitHub | Not needed |
 | Add a feature or make a visible change | Ask first |
-| Restart, update or change the live bot | Ask every time |
+| Update and restart the live bot with tested changes | Not needed when nothing is playing. Otherwise wait |
 | Register slash commands | Ask every time, because it changes what real servers see |
+
+The owner dropped the question before a restart on December 31, 2026. [Deployment](deployment.md#update-the-live-bot) says how to see whether something is playing.
 
 When a lead agent is running the work, only the lead pushes and deploys.
 
@@ -50,21 +52,25 @@ Each agent works in its own worktree on its own branch. Leave the owner's checko
 Before every commit:
 
 1. `npm run lint`
-2. `npm test`
-3. The [smoke test](development.md#smoke-test), if you touched imports, a command or a route
+2. `npm test`. It also loads every command, event and route in plain Node, which catches a broken import
+3. The [smoke test](development.md#smoke-test), if you touched `src/bot/player/`
 
-After an approved deploy that changes commands, look for `[Commands] Loaded: /<name>` in the log.
+After a deploy that changes commands, look for `[Commands] Loaded: /<name>` in the log.
 
 ## Code conventions
 
 - The project is ES modules with no build step. That includes the dashboard in `src/web/public/js/`.
 - A route file exports a function that takes the client and returns a router. Shared web code goes in `src/web/helpers.js`. Never import from `server.js`, which would make a cycle.
-- Turn tracks into plain objects with `serializeTrack` in `src/bot/utils/trackDto.js`. Do not build them by hand.
+- Turn tracks into plain objects with `serializeTrack` in `src/bot/utils/trackDto.js`. Do not build them by hand. `trackStart` in `src/bot/player/setup.js` still does.
+- Start a queue with `queueOptions` in `src/bot/utils/queueOptions.js`. It sets the volume and turns off the player's own leave timer.
+- Use `buildPlayerState` in `src/web/helpers.js` for the player state. The route and the live updates both send it.
 - Reach the database through the helpers in `src/db/database.js`. Add one if it is missing.
 - Put schema changes in `src/db/schema.sql`. It runs at every start, but it only creates what is missing. A new column on an existing table needs its own migration step.
-- Never show a raw `err.message` to a user. Log it instead. Four places still break this rule, listed in [known issues](known-issues.md#playback-and-commands).
+- Never show a raw `err.message` to a user. Log it instead. `src/bot/commands/play.js` still breaks this rule.
 - The dashboard password comes only from `DASHBOARD_PASSWORD`, and the bot refuses to start without it. New endpoints go behind `authMiddleware`. The Socket.io handshake checks the session too. Keep both.
 - For a private reply, use `flags: MessageFlags.Ephemeral`. `ephemeral: true` is deprecated.
+- In the dashboard, send every request through `request()` in `src/web/public/js/api.js`, so a failure is shown. The upload is the exception, because it reports progress.
+- To remove or move one track, change `queue.tracks.store`. The player's own functions act on the first copy when a track is queued twice.
 - Build paths with `path.join()` or `path.resolve()`.
 
 ## Traps
@@ -73,7 +79,7 @@ Each of these broke the live bot once. [Debugging history](debugging-2026-08.md)
 
 - **yt-dlp option names.** `youtube-dl-exec` turns camelCase into dashed flags. `cookies` becomes `--cookies` and works. `cookieFile` becomes `--cookie-file`, which does not exist, and then every call fails. Check new options against `yt-dlp --help`.
 - **YouTube limits.** Without `YOUTUBE_COOKIES_FILE`, YouTube can block the bot for up to an hour. Everything then fails with "This content isn't available, try again later".
-- **ffmpeg.** Use the one from the Linux distribution. The `ffmpeg-static` build crashed on YouTube streams, and the bot looked like it was playing in silence. It is still installed as a dependency of `@discordjs/voice`. [Architecture](architecture.md#ffmpeg) says which copy is used where.
+- **ffmpeg.** Use the one from the Linux distribution. The `ffmpeg-static` build crashed on YouTube streams, and the bot looked like it was playing in silence. The packages no longer install it. Do not add it back.
 - **Thumbnails.** YouTube sends some addresses without `https:`, and Discord rejects those. Pass them through `safeEmbedUrl()`.
 - **Slash commands.** A new or changed command does not reach Discord until `node src/bot/deploy-commands.js` runs.
 

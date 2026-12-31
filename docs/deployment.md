@@ -2,7 +2,7 @@
 
 Running the bot on a Linux server, updating it and fixing it. The production host uses systemd on Debian 13.
 
-Every restart or change of the live bot needs the owner's approval. These commands run on the server, in bash.
+Tested changes may go live when nothing is playing. [Project rules](project-rules.md#get-approval-first) has the approvals. These commands run on the server, in bash.
 
 ## First install
 
@@ -21,7 +21,13 @@ If the server has a firewall, allow the dashboard port only from your own networ
 
 ## Update the live bot
 
-This stops the music in every server.
+This stops the music in every server, so first check that nothing is playing. Open the dashboard and look at Now Playing for each server, or read the player's last lines:
+
+```bash
+sudo journalctl -u dj-miyabi -n 500 --no-pager | grep -F '[Player]' | tail -n 20
+```
+
+If a server has a `Now playing` line without a later `Queue empty in` or `Left`, it is still in use. A paused track counts as playing. The log only shows recent lines, so trust the dashboard if they differ.
 
 1. Note the commit that is running, in case you need to go back:
 
@@ -33,23 +39,30 @@ git status --short
 
 If `git status` lists changed files, stop and find out why first.
 
-2. Get the new code:
+2. Save the yt-dlp file. It is not in the lockfile. A package install can replace it with the newest version, or with a copy pnpm kept from an earlier install:
+
+```bash
+node_modules/youtube-dl-exec/bin/yt-dlp --version
+cp node_modules/youtube-dl-exec/bin/yt-dlp ~/yt-dlp-before-update
+```
+
+3. Get the new code:
 
 ```bash
 git pull --ff-only
 pnpm install --frozen-lockfile
 ```
 
-3. If `dj-miyabi.service` changed, compare it with the installed one before copying it. Then run `sudo systemctl daemon-reload`.
-4. If commands were added or changed, [register them](#register-slash-commands).
-5. Restart and watch the log:
+4. If `dj-miyabi.service` changed, compare it with the installed one before copying it. Then run `sudo systemctl daemon-reload`.
+5. If commands were added or changed, [register them](#register-slash-commands). That needs the owner's approval.
+6. Check again that nothing is playing. Then restart and watch the log:
 
 ```bash
 sudo systemctl restart dj-miyabi
 sudo journalctl -u dj-miyabi -n 50 --no-pager
 ```
 
-6. Look for `[Ready] Logged in as ...`. Then play something and open the dashboard.
+7. Look for `[Ready] Logged in as ...`. Then play something and open the dashboard.
 
 Queues are saved. People can bring theirs back with `/replay`.
 
@@ -59,7 +72,7 @@ Queues are saved. People can bring theirs back with `/replay`.
 node src/bot/deploy-commands.js
 ```
 
-Run this after adding or changing a command, and after the bot joins a new server. It changes what people see in Discord, so it needs approval too. If `GUILD_ID` is set in `.env`, only that server is updated. Read the output for errors, because the script exits normally either way.
+Run this after adding or changing a command, and after the bot joins a new server. It changes what people see in Discord, so ask the owner first. If `GUILD_ID` is set in `.env`, only that server is updated. Read the output for errors, because the script exits normally either way.
 
 ## Go back to an older version
 
@@ -68,8 +81,12 @@ These steps have not been tried on the production host.
 ```bash
 git switch --detach <old-commit>
 pnpm install --frozen-lockfile
+cp --remove-destination ~/yt-dlp-before-update node_modules/youtube-dl-exec/bin/yt-dlp
+node_modules/youtube-dl-exec/bin/yt-dlp --version
 sudo systemctl restart dj-miyabi
 ```
+
+The `cp` line puts back the yt-dlp file saved before the update. Keep `--remove-destination`. pnpm can share that file with its own store, and a plain `cp` would change both.
 
 If the commands differ between the versions, register them again. To return to the newest code later, run `git switch main` and update as usual.
 
@@ -112,7 +129,9 @@ pm2 save
 | The dashboard does not open | The bot is down, or the firewall blocks the port | Check `systemctl status dj-miyabi`, then the firewall |
 | The dashboard returns to the login form at once | Over plain HTTP, `DASHBOARD_SECURE_COOKIES=1` stops the browser from keeping the cookie | Remove that setting or use HTTPS |
 | The right password is refused | 10 wrong tries | Wait 15 minutes |
-| The bot stays in an empty channel | Auto-leave waits 300 seconds by default | Lower it with `/settings` |
-| "opusscript" errors | The Opus library is missing | `sudo apt install libopus0` |
+| The bot stays in an empty channel | Auto-leave waits 300 seconds by default, and 0 turns it off | Change it with `/settings` |
+| The channel says "Couldn't connect to the voice channel" | The voice connection took longer than 20 seconds | Run `/play` again |
+| The channel says "Couldn't play" | The track failed twice, or has no stream | Read the log lines before `[Player] Could not play` |
+| The package install stops and asks for Python | `python3` is older than 3.11 | Install a newer Python |
 
 For more detail about playback, read `logs/verbose.log`. Do not share it, because it contains links and names.

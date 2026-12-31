@@ -36,7 +36,7 @@ Routes go the other way by calling the player directly. This needs no message br
 5. Start the dashboard.
 6. Log in to Discord. If that fails, exit with status 1 so systemd tries again.
 
-The dashboard is up before the login finishes, so for a moment it can show no servers.
+The dashboard is up before the login finishes. Until then the server list answers 503, and the page tries again every 3 seconds.
 
 ## Main libraries
 
@@ -51,7 +51,7 @@ The dashboard is up before the login finishes, so for a moment it can show no se
 | Database | `better-sqlite3` |
 | Checks | ESLint 10, Prettier, Vitest |
 
-`package.json` has the versions. Node 22 or newer is needed.
+`package.json` has the versions. Node 22.18 and pnpm 11 are the oldest supported versions.
 
 ## Where tracks come from
 
@@ -64,11 +64,35 @@ The extractors are registered in this order in `src/bot/player/setup.js`. The fi
 To change the order, change the `loadMulti` and `register` calls there.
 
 - **Plain text** goes to YouTube search. This keeps YouTube's automatic mixes out of the queue. If YouTube finds nothing, `/play` tries SoundCloud once and says so.
-- **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. Looking up one video gives up after 60 seconds.
+- **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. A video with an ad gets an address that YouTube refuses at first, so the bot waits until it works, for at most 15 seconds.
 - **TikTok** handles videos, short links and sound pages. For a sound page it reads TikTok's public embed page, checks up to 5 videos and queues up to 3.
 - **Spotify and Apple Music** links only provide the title and artist. The audio comes from a matching SoundCloud track, because that is the only extractor here that can stand in for another. The match can be a different version of the song.
 
 `discord-player-youtubei` was removed in August 2026 because its streams failed silently.
+
+## When a track fails
+
+`src/bot/player/playbackGuard.js` watches for tracks that end without playing. The player reports those as finished.
+
+- A track counts as failed after less than 5 seconds of sound, or less than half of a shorter track.
+- It gets one more try. After that the bot skips it and says so in the text channel.
+- A track with no stream at all is skipped and reported at once.
+- A failed track is not repeated by loop mode.
+
+The message goes to the channel where the queue was started with a slash command. A queue started from the dashboard has no channel, so the failure is only logged.
+
+If the voice connection is not ready within 20 seconds, the bot says so and drops the queue. `/play` then starts fresh.
+
+## Time limits for yt-dlp
+
+| Use | Limit |
+| --- | --- |
+| Search, one video, stream address, TikTok lookup | 30 seconds |
+| YouTube playlist | 90 seconds |
+| TikTok stream | Ends when the player closes it |
+| `/extract` | None |
+
+At the limit the process is killed.
 
 ## ffmpeg
 
@@ -76,27 +100,26 @@ Playback and `/extract` find ffmpeg in different ways:
 
 | Use | Which ffmpeg |
 | --- | --- |
-| Playback | `discord-player` runs `ffmpeg` from `PATH`. If there is none, it tries other names and then npm packages, `ffmpeg-static` among them |
+| Playback | `discord-player` runs `ffmpeg` from `PATH`. If there is none, it looks for `avconv` and for npm packages that are not installed here |
 | `/extract` | `FFMPEG_BIN`, or `ffmpeg` from `PATH` when it is not set |
 
-Install the distribution's ffmpeg and both work. The systemd unit also sets `FFMPEG_BIN`. The `ffmpeg-static` package reads that variable too, so its own faulty build stays unused. It is no longer in `package.json`, but `@discordjs/voice` still brings it in.
+Install the distribution's ffmpeg and both work. The systemd unit also sets `FFMPEG_BIN`.
 
-This was read from the installed versions, `@discord-player/ffmpeg` 7.2.0 and `ffmpeg-static` 5.3.0. The [August 2026 notes](debugging-2026-08.md) describe an earlier version that tried `ffmpeg-static` first.
+The order was read from `@discord-player/ffmpeg` 7.2.0. The [August 2026 notes](debugging-2026-08.md) describe an earlier version that tried the faulty `ffmpeg-static` package first. That package is no longer installed.
 
 ## Saved queues
 
-The queue is saved to SQLite when a track starts, is added or is skipped. `/replay` loads it again. A queue that plays to its end is deleted. `/stop` and a restart keep it.
+The queue is saved to SQLite when a track starts, is added or is skipped. `/replay` loads it again. A queue that plays to its end is deleted, unless its last track failed. `/stop` and a restart keep it.
 
 The position in the track is only saved at those same moments. A long track therefore usually starts from the beginning or from the last time something was added.
 
 ## Leaving an empty channel
 
-Two timers run when everyone leaves:
+`src/bot/events/voiceStateUpdate.js` starts a countdown when the bot is alone in its channel. It uses the server's `auto_leave_s` setting, and 0 means it never leaves. Someone joining stops the countdown.
 
-- Our own, in `src/bot/events/voiceStateUpdate.js`, uses the server's `auto_leave_s` setting. 0 turns it off.
-- The one in `discord-player` is fixed at 300 seconds wherever we start playback.
+The bot checks this when a track starts and when anyone's voice state changes, so it also works after the bot is moved. A countdown that is already running keeps its old length when the setting changes. Setting 0 does stop it.
 
-The shorter one wins, so 0 or anything above 300 seconds probably has no effect. This comes from reading the code and has not been tested.
+The player's own timer is off, in `src/bot/utils/queueOptions.js`.
 
 ## Logs
 

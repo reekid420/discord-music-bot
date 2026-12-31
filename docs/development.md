@@ -1,6 +1,6 @@
 # Development
 
-Do the [setup](setup.md) first if you want to run the whole bot. The checks need no Discord account and no `.env`. The commands work in bash and fish, unless noted.
+Do the [setup](setup.md) first if you want to run the whole bot. The checks need no Discord account and no `.env`. They do need the Node, pnpm and Python versions listed there. The commands work in bash and fish.
 
 ## Commands
 
@@ -17,42 +17,43 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 
 ## What the tests cover
 
-| File in `test/` | Covers |
-| --- | --- |
-| `auth.test.js` | Login, sessions, logout |
-| `boot.test.mjs` | Exit status when login or player setup fails |
-| `db.test.js` | Settings, playlists, uploads, saved queues, sessions |
-| `formatters.test.js` | Durations, progress bar, shortening text |
-| `lyrics.test.js` | Choosing the best lyrics match |
-| `searchFallback.test.js` | When to retry on SoundCloud |
-| `urlHelpers.test.js` | Recognizing links, choosing a search engine |
-| `voteSkip.test.js` | Vote counting |
-| `ytdlp.test.js` | Which links and searches may go to yt-dlp |
-| `extractors.test.js` | YouTube and TikTok links, and a failed stream, with a fake yt-dlp |
-| `extract.test.js` | `/extract` with links and with other text |
-| `events.test.js` | Replies that Discord refuses |
-| `dashboardSocket.test.js` | Unusual cookies on the live connection |
+`npm test` runs 325 tests that pass, and one that is expected to fail. That one describes a known bug: [`/replay` adds to a queue that is playing](known-issues.md#playback-and-commands). When the bug is fixed, Vitest reports the test as failing. Change `it.fails` to `it` then.
 
-Nothing covers most slash commands, the REST routes, the dashboard page or real playback.
+| Files in `test/` | Cover |
+| --- | --- |
+| `boot.test.mjs`, `imports.test.mjs` | Exit status when login or player setup fails; every command, event and route file loads in plain Node |
+| `auth`, `loginLimiter`, `dashboardAccess`, `dashboardSocket` | Login, sessions, the login limit, and that every route and the live connection need a session |
+| `dashboardState`, `dashboardPage` | The player state, live updates, and the page's own logic without a browser |
+| `queueRoutes`, `playlists`, `uploads`, `settings` | These routes, plus `/playlist` and `/settings` |
+| `queueCommands` | `/remove` and `/shuffle`, and that `/pause`, `/resume`, `/loop` and `/volume` update the dashboard |
+| `playbackGuard`, `playerEvents`, `queueOptions` | Failed tracks, skips, voice timeouts, options for a new queue |
+| `autoLeave`, `events` | Leaving an empty channel, replies that Discord refuses |
+| `queueSnapshot` | Saved queues and `/replay` |
+| `extractors`, `streaming`, `ytdlp`, `ytdlpTimeout`, `extract` | YouTube, TikTok and `/extract`, with a fake yt-dlp |
+| `voteSkip`, `voteExpiry`, `permissions` | Votes and the DJ check |
+| `db`, `formatters`, `safeEmbedUrl`, `urlHelpers`, `searchFallback`, `lyrics` | The database and small helpers |
+
+Not covered: real playback, a real Discord connection, and the page in a browser. `/play`, `/skip`, `/voteskip`, `/stop`, `/queue`, `/nowplaying` and `/lyrics` are only loaded, not run. `src/web/routes/player.js` is only partly covered.
+
+### Helpers for new tests
+
+| File in `test/helpers/` | Gives you |
+| --- | --- |
+| `database.js` | `useTempDatabase()`: an own database for the test file |
+| `dashboard.js` | `useDashboard()`: the real dashboard on a free port, already signed in |
+| `fakes.js` | A fake client, server, member, queue, track and slash command |
+
+Call `useTempDatabase()` before `useDashboard()`. The fake queue behaves like the real one when a track is queued twice.
 
 ## Smoke test
 
-This loads every command, event, route and extractor without logging in. It catches broken imports. Run it in the repo folder:
+`npm test` does not load the player files in plain Node, and Vitest can miss a wrong import name. Run this in the repo folder after changing `src/bot/player/`:
 
 ```
-node --input-type=module -e '
-import { readdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-const load = (file) => import(pathToFileURL(file).href);
-for (const dir of ["commands", "events", "player"])
-  for (const f of readdirSync(`src/bot/${dir}`)) await load(`src/bot/${dir}/${f}`);
-await load("src/web/server.js");
-console.log("ok");
-process.exit(0);
-'
+node --input-type=module -e 'await import("./src/bot/player/setup.js"); console.log("ok"); process.exit(0)'
 ```
 
-It prints `ok`. It does not start the dashboard or play anything.
+It prints `ok`. It does not play anything.
 
 ## Running the bot while you work
 
@@ -90,5 +91,5 @@ git branch -d <branch>
 1. Lint, tests and smoke test pass.
 2. The documents and the [changelog](../CHANGELOG.md) are up to date.
 3. The fix is merged into `main` and pushed. [Project rules](project-rules.md#get-approval-first) says who may do that.
-4. The owner approves the restart.
+4. Nothing is playing. New slash commands also need the owner's approval.
 5. Follow [update the live bot](deployment.md#update-the-live-bot). The same page has [how to go back](deployment.md#go-back-to-an-older-version).
