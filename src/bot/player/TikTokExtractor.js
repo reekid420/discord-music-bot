@@ -1,6 +1,6 @@
 import { BaseExtractor, Track } from 'discord-player';
-import youtubeDl from 'youtube-dl-exec';
 import { writeVerboseLog } from '../utils/logger.js';
+import { parseHttpUrl, runYtdlp, spawnYtdlp } from '../utils/ytdlp.js';
 
 // Optional cookies for age-gated / login-walled TikTok posts.
 // Set TIKTOK_COOKIES_FILE in .env to a Netscape-format cookies file.
@@ -19,8 +19,8 @@ function ytdlpOptions(extra = {}) {
 //  - https://www.tiktok.com/music/<slug>-<id>/  (sound share pages)
 //  - https://www.tiktok.com/audio/<slug>-<id>/  (alternate sound path)
 const TIKTOK_URL_RE =
-  /https?:\/\/(?:www\.)?tiktok\.com\/(?:@[\w.-]+\/video\/\d+|t\/\w+|music\/[\w%.-]*\d{10,}|audio\/[\w%.-]*\d{10,})/i;
-const SHORT_URL_RE = /https?:\/\/v[mt]\.tiktok\.com\/\w+/i;
+  /^https?:\/\/(?:www\.)?tiktok\.com\/(?:@[\w.-]+\/video\/\d+|t\/\w+|music\/[\w%.-]*\d{10,}|audio\/[\w%.-]*\d{10,})/i;
+const SHORT_URL_RE = /^https?:\/\/v[mt]\.tiktok\.com\/\w+/i;
 const MUSIC_URL_RE = /tiktok\.com\/(?:music|audio)\//i;
 
 /**
@@ -69,7 +69,9 @@ export class TikTokExtractor extends BaseExtractor {
 
   async validate(query, _type) {
     if (typeof query !== 'string') return false;
-    return TIKTOK_URL_RE.test(query) || SHORT_URL_RE.test(query);
+    if (!parseHttpUrl(query)) return false;
+    const link = query.trim();
+    return TIKTOK_URL_RE.test(link) || SHORT_URL_RE.test(link);
   }
 
   async getRelatedTracks(_track, _history) {
@@ -88,7 +90,7 @@ export class TikTokExtractor extends BaseExtractor {
         const tracks = [];
         for (const v of videos) {
           try {
-            const data = await youtubeDl(v.url, ytdlpOptions({ dumpJson: true, noPlaylist: true }));
+            const data = await runYtdlp(v.url, ytdlpOptions({ dumpJson: true, noPlaylist: true }));
             if (!data) continue;
             tracks.push(this.#makeTrack(data, context, v.url));
             if (tracks.length >= 3) break; // top 3 uses of the sound is plenty
@@ -101,7 +103,7 @@ export class TikTokExtractor extends BaseExtractor {
       }
 
       // Regular video or short link: direct metadata dump
-      const data = await youtubeDl(query, ytdlpOptions({ dumpJson: true, noPlaylist: true }));
+      const data = await runYtdlp(query, ytdlpOptions({ dumpJson: true, noPlaylist: true }));
       if (!data) {
         writeVerboseLog('TikTokExtractor', `Failed to dump info: no data for ${query}`);
         return this.createResponse();
@@ -142,7 +144,7 @@ export class TikTokExtractor extends BaseExtractor {
   async stream(info) {
     writeVerboseLog('TikTokExtractor', `Requested stream extraction for: ${info.url}`);
     try {
-      const stream = youtubeDl.exec(
+      const stream = spawnYtdlp(
         info.url,
         ytdlpOptions({
           output: '-',

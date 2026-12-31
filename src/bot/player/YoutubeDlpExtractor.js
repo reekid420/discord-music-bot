@@ -1,9 +1,9 @@
 // src/bot/player/YoutubeDlpExtractor.js
-// YouTube search/streaming via yt-dlp (youtube-dl-exec) instead of youtubei.js.
+// YouTube search/streaming via yt-dlp (see utils/ytdlp.js) instead of youtubei.js.
 // Replaces discord-player-youtubei, whose stream URLs currently fail to play.
 
 import { BaseExtractor, Playlist, QueryType, Track } from 'discord-player';
-import youtubedl from 'youtube-dl-exec';
+import { parseHttpUrl, runYtdlp } from '../utils/ytdlp.js';
 
 const YOUTUBE_URL_RE =
   /^(https?:\/\/)?(www\.|music\.|m\.)?(youtube\.com\/(watch|shorts|playlist)|youtu\.be\/)/i;
@@ -81,9 +81,10 @@ export class YoutubeDlpExtractor extends BaseExtractor {
 
   async handle(query, context) {
     try {
-      if (/[?&]list=/.test(query)) return await this.handlePlaylist(query, context);
-      if (YOUTUBE_URL_RE.test(query)) return await this.handleVideo(query, context);
-      return await this.handleSearch(query, context);
+      const link = YOUTUBE_URL_RE.test(query.trim()) ? parseHttpUrl(query) : null;
+      if (!link) return await this.handleSearch(query, context);
+      if (/[?&]list=/.test(link)) return await this.handlePlaylist(link, context);
+      return await this.handleVideo(link, context);
     } catch (err) {
       console.error(
         '[YoutubeDlpExtractor] handle failed:',
@@ -94,7 +95,7 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   }
 
   async handleSearch(query, context) {
-    const data = await youtubedl(`ytsearch5:${query}`, {
+    const data = await runYtdlp(`ytsearch5:${query}`, {
       ...BULK_FLAGS,
       dumpSingleJson: true,
       flatPlaylist: true,
@@ -106,7 +107,7 @@ export class YoutubeDlpExtractor extends BaseExtractor {
 
   async handleVideo(url, context) {
     const data = await withTimeout(
-      youtubedl(url, {
+      runYtdlp(url, {
         ...COMMON_FLAGS,
         dumpJson: true,
         noPlaylist: true,
@@ -118,7 +119,7 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   }
 
   async handlePlaylist(url, context) {
-    const data = await youtubedl(url, {
+    const data = await runYtdlp(url, {
       ...BULK_FLAGS,
       dumpSingleJson: true,
       flatPlaylist: true,
@@ -177,7 +178,7 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   // which keeps the dashboard seek endpoint working.
   async stream(track) {
     const res = await withTimeout(
-      youtubedl(track.url, {
+      runYtdlp(track.url, {
         ...COMMON_FLAGS,
         getUrl: true,
         format: 'bestaudio/best',
