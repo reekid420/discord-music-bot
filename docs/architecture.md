@@ -58,7 +58,7 @@ The dashboard is up before the login finishes. Until then the server list answer
 
 The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it. `WebFileExtractor` has the lowest priority, so it is always tried last.
 
-1. The defaults from `@discord-player/extractor`, without its extractor for files. `SpotifyLinkExtractor` takes the place of the Spotify one and corrects its addresses
+1. The defaults from `@discord-player/extractor`, without its extractor for files. `SpotifyLinkExtractor` takes the place of the Spotify one
 2. `WebFileExtractor`
 3. `TikTokExtractor`
 4. `YoutubeDlpExtractor`
@@ -69,6 +69,7 @@ To change the order, change the `loadMulti` and `register` calls there.
 - **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. For a video with an ad, YouTube refuses the normal address for some seconds. If that wait is over a second, the bot uses YouTube's HLS audio, which works at once. If there is none, it waits for at most 15 seconds.
 - **TikTok** handles videos, short links and sound pages. For a sound page it reads TikTok's public embed page, checks up to 5 videos and queues up to 3.
 - **Spotify and Apple Music** links only provide the title and artist. The audio comes from a matching SoundCloud track, because that is the only extractor here that can stand in for another. The match can be a different version of the song.
+- **Spotify playlists and albums** need one correction. Without an API key, the library gives their tracks a wrong address. `src/bot/player/SpotifyLinkExtractor.js` puts in the right one, so the tracks can be saved and opened again.
 
 `discord-player-youtubei` was removed in August 2026 because its streams failed silently.
 
@@ -79,7 +80,7 @@ A link that no site's own extractor takes goes to `src/bot/player/WebFileExtract
 1. The file extension, the content type and the first bytes must agree.
 2. `ffprobe` reads the start and must find sound.
 
-Only then does ffmpeg get the data. It never gets the address. The file is checked again when it starts to play, because the site can answer differently.
+If the file is refused, `/play` and the dashboard say so. Otherwise ffmpeg gets the data. It never gets the address. The file is checked again when it starts to play, because the site can answer differently.
 
 - Formats: MP3, AAC, M4A, MP4, MOV, Ogg, Opus, FLAC, WAV, WebM and MKV. A web page or a text playlist is refused.
 - Internet radio in these formats works too.
@@ -104,7 +105,7 @@ The checks are in `src/bot/utils/mediaCheck.js` and `src/bot/utils/webFile.js`. 
 - It gets one more try, with a new stream address. After that the bot skips it and says so in the text channel.
 - A track with no stream at all is skipped and reported at once.
 - A failed track is not repeated by loop mode.
-- A YouTube HLS address that gives no sound for 6 seconds is replaced by the normal one (`hlsTimeout.js`). This does not count as a failed try and is only logged.
+- A YouTube HLS address that gives no sound for 6 seconds is replaced by the normal one (`src/bot/player/hlsTimeout.js`). This does not count as a failed try and is only logged.
 
 The message goes to the channel where the queue was started with a slash command. A queue started from the dashboard has no channel, so the failure is only logged.
 
@@ -116,7 +117,7 @@ If the voice connection is not ready within 20 seconds, the bot says so and drop
 | --- | --- |
 | Search, one video, stream address, TikTok lookup | 30 seconds |
 | YouTube playlist | 90 seconds |
-| TikTok stream | None |
+| TikTok stream | None. It ends when the player's ffmpeg ends |
 | `/extract` | 5 minutes for the whole download |
 
 At the limit the process is killed.
@@ -130,6 +131,8 @@ The parts find ffmpeg in different ways:
 | Playback | `discord-player` runs `ffmpeg` from `PATH`. If there is none, it looks for `avconv` and for npm packages that are not installed here |
 | `/extract` and files from other websites | `FFMPEG_BIN`, or `ffmpeg` from `PATH` when it is not set |
 | Checking files | `ffprobe` next to `FFMPEG_BIN`, or from `PATH` when it is not set |
+
+Uploads, TikToks and files from other websites are written to the player's ffmpeg by `src/bot/player/feedPlayer.js`. The usual `pipe()` can fail there on Node 26. It also ends the source when the player's ffmpeg ends.
 
 Install the distribution's ffmpeg and all of them work. The systemd unit also sets `FFMPEG_BIN`.
 

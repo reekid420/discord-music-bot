@@ -4,16 +4,25 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 
 ## [Unreleased]
 
+## [Playlist imports and follow-ups] - 2026-12-31
+
+This is the version on the production host.
+
+### Changed
+
+- `/play` and the dashboard say so when a link is not a real audio or video file.
+
 ### Fixed
 
+- A YouTube song could hang while it was starting. After 6 seconds without sound, the bot now switches to the other address.
+- Skipping a TikTok left its download running.
+- TikToks did not play on Node 26.
 - `/playlist add` saves every track of a SoundCloud or Spotify playlist or album, up to 200, instead of only the first.
 - The dashboard does the same when you add such a link to a saved playlist, and says how many tracks were added, skipped and left out.
 - `/replay` restores the songs of Spotify playlists and albums. It lost them or played other songs. Their links in messages and the queue also open now.
 - Tracks restored by `/replay` belong to the person who ran it, who can now remove them.
 
 ## [Faster start, links and phone layout] - 2026-12-31
-
-This is the version on the production host.
 
 ### Added
 

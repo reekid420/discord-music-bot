@@ -62,7 +62,7 @@ After a lost connection, the page connects again and picks the same server.
 
 ## When something fails
 
-A small message at the bottom of the page says what went wrong. It goes away after 6 seconds. A failed upload says so below the upload box.
+A small message at the bottom of the page says what went wrong. It goes away after 6 seconds. The result of an import shows there too, with a green border. A failed upload says so below the upload box.
 
 ## Code
 

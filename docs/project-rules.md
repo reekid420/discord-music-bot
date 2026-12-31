@@ -74,6 +74,8 @@ After a deploy that changes commands, look for `[Commands] Loaded: /<name>` in t
 - Before adding music from a slash command, call `claimVoiceChannel` in `src/bot/utils/voiceClaim.js`. It refuses a request from another voice channel.
 - Queue saved tracks with `queueSavedTracks` in `src/bot/player/savedTracks.js`. It avoids a lookup per track.
 - Give ffmpeg the checked data of a file from another website, never its address. `src/bot/utils/webFile.js` opens and checks a link.
+- Write a stream to the player's ffmpeg with `feedPlayer` in `src/bot/player/feedPlayer.js`, not with `pipe()`.
+- `isPlaylistUrl` exists twice, in `src/bot/utils/urlHelpers.js` and `src/web/public/js/state.js`. Change both.
 - Build paths with `path.join()` or `path.resolve()`.
 
 ## Traps

@@ -27,6 +27,9 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Options for a new queue | `src/bot/utils/queueOptions.js` |
 | YouTube | `src/bot/player/YoutubeDlpExtractor.js` |
 | TikTok | `src/bot/player/TikTokExtractor.js` |
+| Correct addresses for Spotify playlists and albums | `src/bot/player/SpotifyLinkExtractor.js` |
+| Writing a stream to the player's ffmpeg | `src/bot/player/feedPlayer.js` |
+| Importing a playlist or album into a saved playlist | `src/bot/player/importPlaylist.js` |
 | Uploads and files from other websites | `src/bot/player/WebFileExtractor.js` |
 | Opening a link to a file | `src/bot/utils/webFile.js` |
 | Checking that a file is audio or video | `src/bot/utils/mediaCheck.js` |
@@ -89,7 +92,7 @@ These hold for every route:
 | `GET /api/guilds` | | `[{id, name, icon, memberCount}]` | 503 `starting` until Discord is ready |
 | `GET /api/player` | `?guild` | The [player state](#player-state) | 400 no guild |
 | `GET /api/player/search` | `?query` | `{tracks}`, at most 5. A link is opened, words search YouTube | 400 no query, 500 |
-| `POST /api/player/play` | `{guild, query}` | `{success, track, isPlaylist, trackCount?}` | 400 field missing or no voice channel, 404 unknown guild, 500 |
+| `POST /api/player/play` | `{guild, query}` | `{success, track, isPlaylist, trackCount?}` | 400 field missing, no voice channel or a link that is not an audio or video file, 404 unknown guild, 500 |
 | `POST /api/player/seek` | `{guild, position}` in ms | `{success, position}` | 400 no guild, 404 nothing playing, 500 |
 | `POST /api/player/skip` | `{guild}` | `{success}` | 400 no guild, 404 no queue |
 | `POST /api/player/pause` | `{guild}` | `{success}` | 400 no guild, 404 no queue |

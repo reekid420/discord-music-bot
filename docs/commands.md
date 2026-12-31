@@ -19,7 +19,7 @@ It accepts:
 - SoundCloud links
 - Spotify track, album and playlist links; the audio comes from SoundCloud
 - TikTok videos, short links and sound pages; a sound page adds up to 3 videos
-- links to audio and video files and internet radio on any website; [architecture](architecture.md#files-from-other-websites) lists the formats
+- links to audio and video files and internet radio on any website; [architecture](architecture.md#files-from-other-websites) lists the formats. If the link is something else, the bot says so
 
 You cannot attach a file. Use the dashboard's [upload page](dashboard.md#upload) for that.
 
@@ -67,7 +67,7 @@ Adds your vote.
 | `/remove` | Removes the track at that position. 1 is the next track |
 | `/replay` | Loads the last queue, also after a restart. While something is playing it is refused, so use `/stop` first |
 
-`/replay` continues the interrupted track close to where it stopped. [Saved queues](architecture.md#saved-queues) explains how.
+`/replay` continues the interrupted track close to where it stopped. [Saved queues](architecture.md#saved-queues) explains how. The restored tracks count as yours, so you can remove them.
 
 ## Playlists
 
@@ -83,7 +83,7 @@ Adds your vote.
 
 A public playlist can be used in every server the bot is in. A long list or playlist ends with "and N more".
 
-Importing a YouTube playlist skips links that are already in yours. The reply says how many. Playlists made in the dashboard are always public.
+Importing a playlist or album skips links that are already in yours. The reply says how many, and whether some were left out. Apple Music albums and playlists [do not work](known-issues.md#playback-and-commands). Playlists made in the dashboard are always public.
 
 ## Downloading
 

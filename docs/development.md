@@ -36,6 +36,7 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 | `spotifyLinks` | Addresses of the tracks of a Spotify playlist or album, in the saved queue, `/queue` and imports |
 | `speed` | Kept lookups, preparing the next track, joining early |
 | `webFile`, `webFilePlayer` | Files from other websites, with real files on a local server |
+| `tiktokPlayer` | Playing and skipping a TikTok with the real player and ffmpeg, and a fake yt-dlp |
 | `extractors`, `streaming`, `ytdlp`, `ytdlpTimeout`, `extract` | YouTube, TikTok and `/extract`, with a fake yt-dlp |
 | `voteSkip`, `voteExpiry`, `permissions` | Votes and the DJ check |
 | `db`, `formatters`, `safeEmbedUrl`, `urlHelpers`, `searchFallback`, `lyrics` | The database and small helpers |
@@ -51,6 +52,7 @@ Not covered: real playback, a real Discord connection, and the page in a browser
 | `fakes.js` | A fake client, server, member, queue, track and slash command |
 | `fakeYtdlp.js` | A program that stands in for yt-dlp |
 | `mediaServer.js` | Short audio files made with ffmpeg, and a local server for them |
+| `refusedLink.js` | The link of a web page that the bot has just refused as a song |
 
 Call `useTempDatabase()` before `useDashboard()`. The fake queue behaves like the real one when a track is queued twice.
 

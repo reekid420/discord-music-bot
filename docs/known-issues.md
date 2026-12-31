@@ -1,18 +1,20 @@
 # Known issues
 
-Updated December 31, 2026, for commit `d2f2196`. Remove an entry in the same change that fixes it.
+Updated December 31, 2026, for commit `d5b175a`. Remove an entry in the same change that fixes it.
 
 "Seen" means it happened on the live bot or in a local test. "From the code" means someone read it there and nobody has reproduced it.
 
 ## Playback and commands
 
 - **`/play` sometimes answers Discord too late.** Seen on December 19, 2026. Discord gives a command 3 seconds. The person then sees "The application did not respond". Why it was late is not known. It no longer stops the bot.
-- **A refused link gets an unclear answer.** From the code. `/play` says "Something went wrong with that song", also when the link is not a real audio or video file. A clearer answer is being built.
-- **yt-dlp can keep running after a TikTok is skipped.** From the code. A fix is being built, together with one for TikTok playback on Node 26.
-- **Opening YouTube's HLS audio has no time limit.** From the code. A track can hang there. A limit is being built.
-- **Apple Music playlists and albums are not found.** Seen in a local test on December 31, 2026. Apple changed its pages and discord-player cannot read them. Links to one song with `?i=` work.
+- **Apple Music playlists and albums are not found.** Seen in a local test on December 31, 2026. Apple changed its pages and discord-player cannot read them. Links to one song with `?i=` work. The owner decided that day to skip a custom reader for now.
 - **Some forms of SoundCloud and Spotify playlist links are not found.** Seen in a local test on December 31, 2026. discord-player does not open `www.soundcloud.com`, `m.soundcloud.com` and `embed.spotify.com`, or Spotify links that end in other options than `?si=`. The plain link works.
+- **Old Spotify entries in saved playlists can be missing or play another song.** From the code. Tracks from a Spotify playlist or album were saved with a wrong link before December 31, 2026. Remove them and add them again.
 - **A failed track is not reported in Discord when the queue was started from the dashboard.** From the code. That queue has no text channel, and it stays that way when someone uses `/play` later. The log has the failure.
+
+## Dashboard
+
+- **The tabs at the top are cramped on windows from about 770 to 1,100 pixels wide.** Reported on December 31, 2026, while the phone layout was made.
 
 ## Tools
 
