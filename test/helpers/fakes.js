@@ -1,0 +1,160 @@
+import { EventEmitter } from 'events';
+import { Collection, PermissionsBitField } from 'discord.js';
+import { vi } from 'vitest';
+
+export function fakeTrack(title, extra = {}) {
+  return {
+    title,
+    author: 'Artist',
+    duration: '3:00',
+    durationMS: 180_000,
+    thumbnail: null,
+    url: `https://example.com/${encodeURIComponent(title)}`,
+    ...extra,
+  };
+}
+
+/**
+ * A queue that keeps real track order. remove, move and swap follow discord-player's
+ * GuildQueuePlayerNode: an index that matches no track removes nothing, and move and swap throw.
+ */
+export function fakeQueue({ current = null, tracks = [], volume = 80, position = 0 } = {}) {
+  const store = tracks.map((t) => (typeof t === 'string' ? fakeTrack(t) : t));
+  const indexOf = (index) => store.findIndex((_, i) => i === index);
+  const requireIndex = (index) => {
+    const found = indexOf(index);
+    if (found < 0) throw new Error('invalid track');
+    return found;
+  };
+
+  const queue = {
+    currentTrack: typeof current === 'string' ? fakeTrack(current) : current,
+    repeatMode: 0,
+    tracks: {
+      toArray: () => [...store],
+      get size() {
+        return store.length;
+      },
+      shuffle: vi.fn(() => store.reverse()),
+    },
+    node: {
+      volume,
+      getTimestamp: () => ({
+        current: { value: position, label: '' },
+        total: { value: 180_000, label: '3:00' },
+      }),
+      isPaused: () => false,
+      isPlaying: () => Boolean(queue.currentTrack),
+      setPaused: vi.fn(),
+      setVolume: vi.fn((v) => (queue.node.volume = v)),
+      skip: vi.fn(),
+      seek: vi.fn(async () => true),
+    },
+    isPlaying: () => queue.node.isPlaying(),
+    isEmpty: () => store.length === 0,
+    setRepeatMode: vi.fn((mode) => (queue.repeatMode = mode)),
+    addTrack: (track) => store.push(track),
+    removeTrack: (index) => {
+      const found = indexOf(index);
+      return found < 0 ? null : store.splice(found, 1)[0];
+    },
+    moveTrack: (from, to = 0) => {
+      const [track] = store.splice(requireIndex(from), 1);
+      store.splice(to, 0, track);
+    },
+    swapTracks: (a, b) => {
+      const [i, j] = [requireIndex(a), requireIndex(b)];
+      [store[i], store[j]] = [store[j], store[i]];
+    },
+    delete: vi.fn(),
+    titles: () => store.map((t) => t.title),
+  };
+  return queue;
+}
+
+/** Live queues by guild id, shared by fake clients and the `useQueue` stand-in. */
+export const queues = new Map();
+
+/** Replacement for discord-player's `useQueue`, which needs a running Player. */
+export const useFakeQueue = (guildId) => queues.get(guildId) ?? null;
+
+export function fakeGuild(id, name = `Server ${id}`) {
+  return {
+    id,
+    name,
+    memberCount: 1,
+    iconURL: () => null,
+    members: { cache: new Collection(), fetch: async () => null },
+    channels: { cache: new Collection() },
+    roles: { cache: new Collection() },
+  };
+}
+
+/** A client with real events. `player.play` adds to the server's queue, like the real one. */
+export function fakeClient({ guilds = [] } = {}) {
+  const client = new EventEmitter();
+  const room = { emit: vi.fn() };
+
+  client.user = { id: 'bot', tag: 'bot#0000' };
+  client.guilds = { cache: new Collection(guilds.map((g) => [g.id, g])) };
+  client.io = { to: vi.fn(() => room), emitState: vi.fn() };
+  client.player = {
+    queues: { get: (id) => queues.get(id) ?? null },
+    search: vi.fn(async () => ({ tracks: [] })),
+    play: vi.fn(async (channel, url) => {
+      const track = fakeTrack(url, { url });
+      const guildId = channel.guild.id;
+      const queue = queues.get(guildId);
+      if (queue) queue.addTrack(track);
+      else queues.set(guildId, fakeQueue({ current: track }));
+      return { track };
+    }),
+  };
+  return client;
+}
+
+export function fakeMember({ id = 'user', guild, permissions = [], roles = [], inVoice = false }) {
+  return {
+    id,
+    guild,
+    user: { id, tag: `${id}#0000`, bot: false },
+    permissions: new PermissionsBitField(permissions),
+    roles: { cache: new Collection(roles.map((r) => [r, { id: r }])) },
+    voice: { channel: inVoice ? { id: `voice-${guild.id}`, guild } : null },
+  };
+}
+
+/** A slash command call. Everything sent back to the user is collected in `replies`. */
+export function fakeInteraction({ client, member, subcommand = null, options = {} }) {
+  const replies = [];
+  const respond = async (payload) => {
+    replies.push(typeof payload === 'string' ? { content: payload } : payload);
+  };
+  const interaction = {
+    client,
+    member,
+    user: member.user,
+    guild: member.guild,
+    guildId: member.guild.id,
+    channel: { id: 'text', send: vi.fn() },
+    replied: false,
+    deferred: false,
+    replies,
+    /** All text shown to the user, embeds included. */
+    text: () => JSON.stringify(replies),
+    options: {
+      getSubcommand: () => subcommand,
+      getString: (name) => options[name] ?? null,
+    },
+    deferReply: vi.fn(async () => {
+      interaction.deferred = true;
+    }),
+    reply: vi.fn(async (payload) => {
+      interaction.replied = true;
+      return respond(payload);
+    }),
+    followUp: vi.fn(respond),
+    editReply: vi.fn(respond),
+  };
+  return interaction;
+}

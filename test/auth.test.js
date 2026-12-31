@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { initDatabase, createSession, getSession } from '../src/db/database.js';
+import { createSession, getSession } from '../src/db/database.js';
 import { loginRoute, logoutRoute, authMiddleware, COOKIE_NAME } from '../src/web/middleware/auth.js';
+import { useTempDatabase } from './helpers/database.js';
+
+useTempDatabase();
 
 beforeAll(() => {
   process.env.DASHBOARD_PASSWORD = 'test-secret';
-  initDatabase(join(tmpdir(), `miyabi-auth-test-${process.pid}-${Date.now()}.db`));
 });
 
 function mockRes() {
@@ -83,8 +83,13 @@ describe('authMiddleware', () => {
   });
 
   it('clears stale cookies for expired sessions', () => {
+    const token = 'expired-token';
+    createSession(token, Math.floor(Date.now() / 1000) - 60);
     const res = mockRes();
-    authMiddleware({ cookies: { [COOKIE_NAME]: 'nope' } }, res, vi.fn());
+    const next = vi.fn();
+    authMiddleware({ cookies: { [COOKIE_NAME]: token } }, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(401);
     expect(res.clearedCookies).toContain(COOKIE_NAME);
   });
 });

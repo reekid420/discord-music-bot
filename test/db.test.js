@@ -1,14 +1,13 @@
-import { describe, it, expect, beforeAll } from 'vitest';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { describe, it, expect } from 'vitest';
 import {
-  initDatabase,
+  getDb,
   getGuildSettings,
   updateGuildSettings,
   createPlaylist,
   getUserPlaylists,
   getPlaylistByName,
   getPlaylistByNameGlobal,
+  getPublicPlaylistByName,
   getPlaylistById,
   deletePlaylist,
   updatePlaylist,
@@ -27,10 +26,9 @@ import {
   getQueueSnapshot,
   deleteQueueSnapshot,
 } from '../src/db/database.js';
+import { useTempDatabase } from './helpers/database.js';
 
-beforeAll(() => {
-  initDatabase(join(tmpdir(), `miyabi-test-${process.pid}-${Date.now()}.db`));
-});
+useTempDatabase();
 
 describe('guild settings', () => {
   it('creates defaults on first access', () => {
@@ -74,6 +72,11 @@ describe('playlists', () => {
     const found = getPlaylistByNameGlobal('Shared Name');
     expect(found).toBeTruthy();
     expect(found.name).toBe('Shared Name');
+
+    // Both are private, so the public lookup must not return either of them.
+    expect(getPublicPlaylistByName('Shared Name')).toBeUndefined();
+    updatePlaylist(found.id, { is_public: true });
+    expect(getPublicPlaylistByName('Shared Name').id).toBe(found.id);
   });
 
   it('orders playlist tracks sequentially', () => {
@@ -140,8 +143,15 @@ describe('sessions', () => {
   });
 
   it('cleans expired sessions', () => {
+    // getSession hides expired sessions either way, so look at the stored rows.
+    const stored = (token) =>
+      getDb().prepare('SELECT COUNT(*) AS n FROM sessions WHERE token = ?').get(token).n;
     createSession('tok-old', Math.floor(Date.now() / 1000) - 10);
+    createSession('tok-current', Math.floor(Date.now() / 1000) + 60);
+    expect(stored('tok-old')).toBe(1);
+
     cleanExpiredSessions();
-    expect(getSession('tok-old')).toBeUndefined();
+    expect(stored('tok-old')).toBe(0);
+    expect(stored('tok-current')).toBe(1);
   });
 });
