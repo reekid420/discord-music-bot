@@ -20,6 +20,7 @@ vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => ({ auto_leave_
 const { setupPlayer } = await import('../src/bot/player/setup.js');
 const { captureQueueSnapshot, clearQueueSnapshot, savePlayingQueues } =
   await import('../src/bot/utils/queuePersist.js');
+const { serializeTrack } = await import('../src/bot/utils/trackDto.js');
 const { castVote, clearVotes, getVoteState } = await import('../src/bot/utils/voteSkip.js');
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -62,6 +63,31 @@ it('clears votes when a track starts, even the same track again', () => {
   vote();
   events.emit('playerStart', queue, track);
   expect(getVoteState('guild')).toBeNull();
+});
+
+it('sends the same track object as every other update when a track starts', () => {
+  const started = vi.fn();
+  client.on('playerTrackStart', started);
+  const full = {
+    ...track,
+    author: 'Artist',
+    duration: '3:20',
+    thumbnail: 'https://example.com/a.jpg',
+    url: 'https://example.com/a',
+    requestedBy: { tag: 'user#0' },
+  };
+  events.emit('playerStart', queue, full);
+  expect(started).toHaveBeenCalledExactlyOnceWith('guild', serializeTrack(full), queue);
+  // What the page reads from it
+  expect(started.mock.calls[0][1]).toMatchObject({
+    title: 'Song',
+    artist: 'Artist',
+    duration: '3:20',
+    durationMs: 200_000,
+    thumbnail: full.thumbnail,
+    url: full.url,
+    requestedBy: 'user#0',
+  });
 });
 
 it('reports a deleted queue as disconnected and clears its votes', () => {

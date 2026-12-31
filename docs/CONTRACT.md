@@ -50,7 +50,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 
 `POST /api/login` checks the password and sets the cookie `miyabi_session`. The cookie is `httpOnly` and `sameSite=lax`, and lasts 24 hours. It is `secure` only when `DASHBOARD_SECURE_COOKIES=1`. Sessions are in the `sessions` table.
 
-After 10 failed logins from one address within 15 minutes, login answers 429 with a `Retry-After` header. It always says 900 seconds.
+After 10 failed logins from one address within 15 minutes, login answers 429 with a `Retry-After` header. It says how many seconds are left.
 
 Logging out also closes the live connections of that session.
 
@@ -62,8 +62,8 @@ Bodies are JSON unless noted. Errors look like `{"error":"<text>"}`. `guild` is 
 
 These hold for every route:
 
-- An unhandled error answers 500 `Internal server error`. JSON that cannot be read gets this too, and so does a `POST` under `/api/player` without a body. The other routes answer 400 without a body, and `/api/login` answers 401.
-- An unknown `GET` path answers with the dashboard page, even under `/api`. Other unknown methods answer Express's own 404 page.
+- An unhandled error answers 500 `Internal server error`. JSON that cannot be read answers 400, and a JSON body over 100 kB answers 413. Both come before the session check. A missing body answers 400 on routes that need one, and 401 on `/api/login`.
+- An unknown address under `/api` answers 404 `Not found`, or 401 without a session. Any other unknown `GET` path answers with the dashboard page, and other methods answer Express's own 404 page.
 
 ### Login
 
@@ -78,15 +78,15 @@ These hold for every route:
 | --- | --- | --- | --- |
 | `GET /api/guilds` | | `[{id, name, icon, memberCount}]` | 503 `starting` until Discord is ready |
 | `GET /api/player` | `?guild` | The [player state](#player-state) | 400 no guild |
-| `GET /api/player/search` | `?query` | `{tracks}`, at most 5, YouTube only | 400 no query, 500 |
+| `GET /api/player/search` | `?query` | `{tracks}`, at most 5. A link is opened, words search YouTube | 400 no query, 500 |
 | `POST /api/player/play` | `{guild, query}` | `{success, track, isPlaylist, trackCount?}` | 400 field missing or no voice channel, 404 unknown guild, 500 |
-| `POST /api/player/seek` | `{guild, position}` in ms | `{success, position}` | 404 nothing playing, 500 |
-| `POST /api/player/skip` | `{guild}` | `{success}` | 404 no queue |
-| `POST /api/player/pause` | `{guild}` | `{success}` | 404 no queue |
-| `POST /api/player/resume` | `{guild}` | `{success}` | 404 no queue |
-| `POST /api/player/stop` | `{guild}` | `{success}` | 404 no queue |
-| `POST /api/player/loop` | `{guild, mode}`: 0 off, 1 track, 2 queue | `{success, mode}` | 400 other mode, 404 no queue |
-| `POST /api/player/volume` | `{guild, volume}` | `{success, volume}` | 404 no queue |
+| `POST /api/player/seek` | `{guild, position}` in ms | `{success, position}` | 400 no guild, 404 nothing playing, 500 |
+| `POST /api/player/skip` | `{guild}` | `{success}` | 400 no guild, 404 no queue |
+| `POST /api/player/pause` | `{guild}` | `{success}` | 400 no guild, 404 no queue |
+| `POST /api/player/resume` | `{guild}` | `{success}` | 400 no guild, 404 no queue |
+| `POST /api/player/stop` | `{guild}` | `{success}` | 400 no guild, 404 no queue |
+| `POST /api/player/loop` | `{guild, mode}`: 0 off, 1 track, 2 queue | `{success, mode}` | 400 no guild or other mode, 404 no queue |
+| `POST /api/player/volume` | `{guild, volume}` | `{success, volume}` | 400 no guild, 404 no queue |
 
 - In the `play` answer, `track` is the title of the track or playlist.
 - Volume is held between 1 and 100. A missing, unreadable or zero volume becomes 80.
@@ -172,7 +172,7 @@ If one value is wrong, nothing is saved.
 
 ## Socket.io events
 
-The handshake checks the same session cookie and fails with `unauthorized` without it. Each server has a room called `guild:<id>`.
+The handshake checks the same session cookie and fails with `unauthorized` without it. The server closes the connection when the session expires. Each server has a room called `guild:<id>`.
 
 | Event | Direction | Data | When |
 | --- | --- | --- | --- |
@@ -182,7 +182,7 @@ The handshake checks the same session cookie and fails with `unauthorized` witho
 | `queueUpdate` | Server to browser | `{guildId, queue}` | Tracks are added, removed, shuffled, moved or skipped, or the queue ends |
 | `playerDisconnect` | Server to browser | `{guildId}` | The queue is deleted: `/stop`, auto-leave, a kick or a failed voice connection |
 
-The track in `trackStart` has no `durationMs`. It is built by hand in `src/bot/player/setup.js`. The page asks for the full state after it.
+The track in `trackStart` comes from `serializeTrack`, like every other track. The page asks for the full state after it.
 
 Inside the process these are emitted on the Discord client. `src/bot/player/setup.js` sends them all, `/remove` and `/shuffle` send `playerQueueUpdate`, and `src/web/server.js` listens:
 

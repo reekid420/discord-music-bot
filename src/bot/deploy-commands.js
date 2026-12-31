@@ -48,18 +48,25 @@ try {
     const guilds = client.guilds.cache;
     console.log(`[Deploy] Registering ${commands.length} commands to ${guilds.size} servers...`);
 
+    let failed = 0;
     for (const [, guild] of guilds) {
       try {
         await rest.put(Routes.applicationGuildCommands(clientId, guild.id), { body: commands });
         console.log(`[Deploy] ✔ ${guild.name} (${guild.id})`);
       } catch (err) {
+        failed += 1;
         console.error(`[Deploy] ✖ ${guild.name} (${guild.id}):`, err.message);
       }
     }
 
     client.destroy();
+    if (failed) {
+      console.error(`[Deploy] Failed on ${failed} of ${guilds.size} servers`);
+      process.exit(1);
+    }
     console.log('[Deploy] Done — commands live on all servers (instant)');
   }
 } catch (error) {
   console.error('[Deploy] Error:', error);
+  process.exit(1); // also ends an open Discord connection
 }

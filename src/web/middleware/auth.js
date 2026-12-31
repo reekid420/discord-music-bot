@@ -20,19 +20,21 @@ function clientIp(req) {
   return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
-function isRateLimited(ip) {
+/** How many ms this address must wait before it may log in again, 0 when it need not. */
+function loginWaitMs(ip) {
   const entry = failedLogins.get(ip);
-  if (!entry) return false;
-  if (Date.now() > entry.resetAt) {
+  if (!entry) return 0;
+  const left = entry.resetAt - Date.now();
+  if (left <= 0) {
     failedLogins.delete(ip);
-    return false;
+    return 0;
   }
-  return entry.count >= LOGIN_MAX_ATTEMPTS;
+  return entry.count >= LOGIN_MAX_ATTEMPTS ? left : 0;
 }
 
 function recordFailedLogin(ip) {
   const entry = failedLogins.get(ip);
-  if (!entry || Date.now() > entry.resetAt) {
+  if (!entry || Date.now() >= entry.resetAt) {
     failedLogins.set(ip, { count: 1, resetAt: Date.now() + LOGIN_WINDOW_MS });
   } else {
     entry.count += 1;
@@ -57,13 +59,23 @@ export function isValidSession(token) {
 }
 
 /**
+ * When a session ends, in ms since 1970, or null when it is not valid now.
+ * @param {string} token
+ */
+export function sessionEndsAt(token) {
+  const session = token && getSession(token);
+  return session ? session.expires_at * 1000 : null;
+}
+
+/**
  * Login route handler. Checks password, creates session.
  */
 export function loginRoute(req, res) {
   const ip = clientIp(req);
 
-  if (isRateLimited(ip)) {
-    res.set('Retry-After', String(Math.ceil(LOGIN_WINDOW_MS / 1000)));
+  const waitMs = loginWaitMs(ip);
+  if (waitMs > 0) {
+    res.set('Retry-After', String(Math.ceil(waitMs / 1000)));
     return res.status(429).json({ error: 'Too many attempts. Try again later.' });
   }
 
