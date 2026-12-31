@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { refusedLink } from './helpers/refusedLink.js';
 
 vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => ({}) }));
 
@@ -36,5 +37,15 @@ it('logs why a song failed without showing it to the user', async () => {
   expect(console.error).toHaveBeenCalledWith('[Play]', error);
   expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith({
     content: 'Something went wrong with that song. Please try again.',
+  });
+});
+
+it('says so when the link was refused as a file', async () => {
+  const link = await refusedLink();
+  interaction.options.getString = () => link;
+  play.mockRejectedValue(new Error('internal detail'));
+  await execute(interaction);
+  expect(interaction.followUp).toHaveBeenCalledExactlyOnceWith({
+    content: "That link isn't a real audio or video file.",
   });
 });

@@ -22,6 +22,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Leaving an empty channel, also checked when a track starts; dropping votes of people who leave | `src/bot/events/voiceStateUpdate.js` |
 | Bot status text | `src/bot/events/ready.js` |
 | Player, extractor order, player events | `src/bot/player/setup.js` |
+| Switch to the normal YouTube address when HLS gives no sound for 6 s | `src/bot/player/hlsTimeout.js` |
 | Failed tracks, one more try, notices in the text channel | `src/bot/player/playbackGuard.js` |
 | Options for a new queue | `src/bot/utils/queueOptions.js` |
 | YouTube | `src/bot/player/YoutubeDlpExtractor.js` |

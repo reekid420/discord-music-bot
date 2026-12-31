@@ -51,6 +51,22 @@ describe('a track that ends without having played', () => {
     expect(guard.lastTrackFailed(queue)).toBe(true);
   });
 
+  it('is logged with the kind of address each attempt used', () => {
+    let kind = 'HLS';
+    const guard = createPlaybackGuard({
+      addressKind: () => kind,
+      onFailure: () => (kind = 'normal'), // as when the HLS address is dropped
+    });
+    const queue = makeQueue();
+    const track = makeTrack();
+    guard.onFinish(queue, track);
+    expect(console.warn).toHaveBeenCalledWith(
+      '[Player] Ended without playing, trying once more: Song (HLS address)'
+    );
+    guard.onFinish(queue, track);
+    expect(console.error).toHaveBeenCalledWith('[Player] Could not play: Song (normal address)');
+  });
+
   it.each([1, 2])('is not repeated by loop mode %i, which is kept', async (repeatMode) => {
     const guard = createPlaybackGuard();
     const queue = makeQueue({ repeatMode });

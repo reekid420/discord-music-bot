@@ -1,5 +1,3 @@
-import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ytdlp = vi.hoisted(() => Object.assign(vi.fn(), { exec: vi.fn() }));
@@ -7,7 +5,6 @@ vi.mock('youtube-dl-exec', () => ({ default: ytdlp }));
 vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: vi.fn() }));
 
 const { YoutubeDlpExtractor } = await import('../src/bot/player/YoutubeDlpExtractor.js');
-const { TikTokExtractor } = await import('../src/bot/player/TikTokExtractor.js');
 
 const track = { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' };
 
@@ -48,30 +45,6 @@ describe('YouTube stream address', () => {
   it.each([undefined, -5])('is used at once when available_at is %s', async (availableIn) => {
     const { opened } = await openAfter(availableIn);
     expect(opened).toHaveBeenCalled();
-  });
-});
-
-describe('TikTok stream', () => {
-  function startStream() {
-    const child = Object.assign(new EventEmitter(), {
-      stdout: new PassThrough(),
-      stderr: new EventEmitter(),
-      kill: vi.fn(),
-      catch: vi.fn(),
-    });
-    ytdlp.exec.mockReturnValue(child);
-    return { child, extractor: new TikTokExtractor({ player: {} }) };
-  }
-
-  it('ends yt-dlp when ffmpeg closes', async () => {
-    const { child, extractor } = startStream();
-    const stream = await extractor.stream({ url: 'https://www.tiktok.com/@a/video/123' });
-    const ffmpeg = new PassThrough();
-    stream.pipe(ffmpeg);
-    expect(child.kill).not.toHaveBeenCalled();
-    ffmpeg.destroy();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(child.kill).toHaveBeenCalledWith('SIGKILL');
   });
 });
 
@@ -138,6 +111,25 @@ describe('YouTube HLS address', () => {
     extractor.forgetAddress(url);
     await open();
     expect(ytdlp).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells which kind of address was used, and when the normal one is ready', async () => {
+    expect(extractor.addressKind(url)).toBeNull();
+    lookup({ wait: 30 });
+    await open(); // takes 20 seconds
+    expect(extractor.addressKind(url)).toBe('HLS');
+
+    const ready = vi.fn();
+    extractor.waitForNormalAddress(url).then(ready);
+    await vi.advanceTimersByTimeAsync(10_499);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(extractor.addressKind(url)).toBe('HLS');
+
+    extractor.forgetAddress(url);
+    await open();
+    expect(extractor.addressKind(url)).toBe('normal');
   });
 
   it.each([

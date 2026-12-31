@@ -40,6 +40,12 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
+// Every call, so that yt-dlp never opens a page as an unknown website
+afterEach(() => {
+  for (const [, flags] of [...ytdlp.mock.calls, ...ytdlp.exec.mock.calls]) {
+    expect(flags.useExtractors).toBe('default,-generic');
+  }
+});
 afterEach(() => {
   vi.restoreAllMocks();
 });

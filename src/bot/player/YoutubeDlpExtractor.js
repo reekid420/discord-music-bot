@@ -21,6 +21,7 @@ const COOKIES_FILE = process.env.YOUTUBE_COOKIES_FILE || '';
 const COMMON_FLAGS = {
   noWarnings: true,
   jsRuntimes: 'node',
+  useExtractors: 'default,-generic', // never open a page as an unknown website
 };
 if (COOKIES_FILE) COMMON_FLAGS.cookies = COOKIES_FILE;
 
@@ -318,6 +319,17 @@ export class YoutubeDlpExtractor extends BaseExtractor {
       this.#pending.set(pageUrl, pending);
     }
     return pending;
+  }
+
+  /** Which address a video was last played from, if it is still known. */
+  addressKind(pageUrl) {
+    const address = this.#addresses.get(pageUrl);
+    return address ? (address.usedHls ? 'HLS' : 'normal') : null;
+  }
+
+  /** Wait until the normal address of a video can be used. */
+  async waitForNormalAddress(pageUrl) {
+    await waitUntilAvailable(this.#addresses.get(pageUrl)?.availableAt);
   }
 
   /** Drop the address that did not work. If it was the HLS one, the normal one remains. */

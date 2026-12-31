@@ -25,10 +25,13 @@ export function sendNotice(queue, content) {
 }
 
 /**
- * @param {{ onFailure?: (track: import('discord-player').Track) => void }} [options]
- *   `onFailure` runs after each failed attempt
+ * @param {object} [options]
+ * @param {(track: import('discord-player').Track) => void} [options.onFailure]
+ *   Runs after each failed attempt
+ * @param {(track: import('discord-player').Track) => string | null | undefined} [options.addressKind]
+ *   The kind of address a track was played from, for the log
  */
-export function createPlaybackGuard({ onFailure = () => {} } = {}) {
+export function createPlaybackGuard({ onFailure = () => {}, addressKind = () => null } = {}) {
   /** @type {WeakMap<object, { startMs: number, failed: boolean, noStream: boolean }>} */
   const states = new WeakMap();
   /** @type {WeakMap<object, number>} failed attempts per track */
@@ -68,11 +71,11 @@ export function createPlaybackGuard({ onFailure = () => {} } = {}) {
     return playedMs < Math.min(MIN_PLAYED_MS, remainingMs / 2);
   }
 
-  function giveUp(queue, track) {
+  function giveUp(queue, track, source = '') {
     attempts.delete(track);
     stateOf(queue).failed = true;
     suspendRepeat(queue);
-    console.error(`[Player] Could not play: ${track.title}`);
+    console.error(`[Player] Could not play: ${track.title}${source}`);
     sendNotice(queue, `⚠️ Couldn't play **${track.title}**, skipping it.`);
   }
 
@@ -118,13 +121,15 @@ export function createPlaybackGuard({ onFailure = () => {} } = {}) {
         return;
       }
 
+      const kind = addressKind(track);
+      const source = kind ? ` (${kind} address)` : '';
       onFailure(track);
       const failures = (attempts.get(track) ?? 0) + 1;
       if (failures >= MAX_ATTEMPTS) {
-        giveUp(queue, track);
+        giveUp(queue, track, source);
         return;
       }
-      console.warn(`[Player] Ended without playing, trying once more: ${track.title}`);
+      console.warn(`[Player] Ended without playing, trying once more: ${track.title}${source}`);
       attempts.set(track, failures);
       suspendRepeat(queue);
       queue.tracks.store.unshift(track);
