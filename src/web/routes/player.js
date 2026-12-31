@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { QueryType } from 'discord-player';
-import { pickSearchEngine } from '../../bot/utils/urlHelpers.js';
+import { isUrl, pickSearchEngine } from '../../bot/utils/urlHelpers.js';
 import {
   buildPlayerState,
   serializeTrack,
@@ -69,6 +69,8 @@ export function playerRoutes(client) {
           ...queueNodeDefaults(guildId),
         },
         searchEngine: pickSearchEngine(query, QueryType),
+        // Text plays its best match, so ask YouTube for no more than that
+        requestOptions: isUrl(query) ? undefined : { singleResult: true },
       });
 
       const isPlaylist = !!result.searchResult?.playlist;
