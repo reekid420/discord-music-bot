@@ -1,4 +1,5 @@
 import { useQueue } from 'discord-player';
+import { saveTrack } from '../player/savedTracks.js';
 import { saveQueueSnapshot, deleteQueueSnapshot } from '../../db/database.js';
 
 /**
@@ -16,11 +17,9 @@ export function captureQueueSnapshot(guildId) {
 
   const progress = queue.node.getTimestamp();
   const payload = {
-    current: queue.currentTrack
-      ? { url: queue.currentTrack.url, title: queue.currentTrack.title }
-      : null,
+    current: queue.currentTrack ? saveTrack(queue.currentTrack) : null,
     position: progress?.current?.value || 0,
-    tracks: queue.tracks.toArray().map((t) => ({ url: t.url, title: t.title })),
+    tracks: queue.tracks.toArray().map(saveTrack),
     volume: queue.node.volume,
   };
 
@@ -34,6 +33,17 @@ export function captureQueueSnapshot(guildId) {
     saveQueueSnapshot(guildId, payload);
   } catch (err) {
     console.error('[QueuePersist] Failed to save snapshot:', err.message);
+  }
+}
+
+/**
+ * Save every queue that is playing, so /replay can continue close to where
+ * playback stopped.
+ * @param {import('discord-player').Player} player
+ */
+export function savePlayingQueues(player) {
+  for (const queue of player.nodes.cache.values()) {
+    if (queue.currentTrack) captureQueueSnapshot(queue.guild.id);
   }
 }
 

@@ -5,6 +5,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { initDatabase } from '../db/database.js';
 import { setupPlayer } from './player/setup.js';
+import { savePlayingQueues } from './utils/queuePersist.js';
 import { startWebServer } from '../web/server.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -71,6 +72,20 @@ async function loadEvents() {
     console.log(`[Events] Loaded: ${event.name}`);
   }
 }
+
+// ─── Shutdown ───
+// Leaving voice here would count as the queue ending and drop what was just
+// saved, so only save and exit. Discord notices the closed connection.
+function shutdown(signal) {
+  console.log(`[Shutdown] ${signal} received, saving queues`);
+  try {
+    if (client.player) savePlayingQueues(client.player);
+  } finally {
+    process.exit(0);
+  }
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 
 // ─── Boot sequence ───
 async function main() {

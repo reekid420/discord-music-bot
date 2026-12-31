@@ -1,12 +1,15 @@
 import { BaseExtractor, Track } from 'discord-player';
 import { writeVerboseLog } from '../utils/logger.js';
 import { parseHttpUrl, runYtdlp, spawnYtdlp } from '../utils/ytdlp.js';
+import { ExpiringCache } from './ExpiringCache.js';
 
 // Optional cookies for age-gated / login-walled TikTok posts.
 // Set TIKTOK_COOKIES_FILE in .env to a Netscape-format cookies file.
 const COOKIES_FILE = process.env.TIKTOK_COOKIES_FILE || '';
 
 const LOOKUP_TIMEOUT = { timeoutMs: 30_000 };
+const LOOKUP_TTL_MS = 60 * 60_000;
+const MAX_CACHED = 100;
 
 function ytdlpOptions(extra = {}) {
   const opts = { noWarnings: true, ...extra };
@@ -69,6 +72,34 @@ async function resolveMusicPage(url, limit = 5) {
 export class TikTokExtractor extends BaseExtractor {
   static identifier = 'TikTokExtractor';
 
+  #lookups = new ExpiringCache(MAX_CACHED);
+
+  /** Reuse a recent lookup. Failed ones are not kept. */
+  async #lookup(url) {
+    const cached = this.#lookups.get(url);
+    if (cached) return cached;
+    const data = await runYtdlp(
+      url,
+      ytdlpOptions({ dumpJson: true, noPlaylist: true }),
+      LOOKUP_TIMEOUT
+    );
+    if (!data) return null;
+    const { title, description, uploader, creator, webpage_url, thumbnail, duration, view_count } =
+      data;
+    const kept = {
+      title,
+      description,
+      uploader,
+      creator,
+      webpage_url,
+      thumbnail,
+      duration,
+      view_count,
+    };
+    this.#lookups.set(url, kept, Date.now() + LOOKUP_TTL_MS);
+    return kept;
+  }
+
   async validate(query, _type) {
     if (typeof query !== 'string') return false;
     if (!parseHttpUrl(query)) return false;
@@ -92,11 +123,7 @@ export class TikTokExtractor extends BaseExtractor {
         const tracks = [];
         for (const v of videos) {
           try {
-            const data = await runYtdlp(
-              v.url,
-              ytdlpOptions({ dumpJson: true, noPlaylist: true }),
-              LOOKUP_TIMEOUT
-            );
+            const data = await this.#lookup(v.url);
             if (!data) continue;
             tracks.push(this.#makeTrack(data, context, v.url));
             if (tracks.length >= 3) break; // top 3 uses of the sound is plenty
@@ -109,11 +136,7 @@ export class TikTokExtractor extends BaseExtractor {
       }
 
       // Regular video or short link: direct metadata dump
-      const data = await runYtdlp(
-        query,
-        ytdlpOptions({ dumpJson: true, noPlaylist: true }),
-        LOOKUP_TIMEOUT
-      );
+      const data = await this.#lookup(query);
       if (!data) {
         writeVerboseLog('TikTokExtractor', `Failed to dump info: no data for ${query}`);
         return this.createResponse();

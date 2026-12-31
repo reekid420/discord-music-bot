@@ -40,6 +40,14 @@ useTempDatabase();
 afterEach(() => queues.clear());
 
 describe('saving the queue', () => {
+  const savedAs = (title) => ({
+    title,
+    url: `https://example.com/${title}`,
+    author: 'Artist',
+    thumbnail: null,
+    durationMs: 180_000,
+  });
+
   it('keeps the current track, position, upcoming tracks and volume', () => {
     queues.set(
       'full',
@@ -48,12 +56,9 @@ describe('saving the queue', () => {
     captureQueueSnapshot('full');
 
     expect(getQueueSnapshot('full')).toEqual({
-      current: { title: 'Now', url: 'https://example.com/Now' },
+      current: savedAs('Now'),
       position: 42_000,
-      tracks: [
-        { title: 'Next', url: 'https://example.com/Next' },
-        { title: 'Later', url: 'https://example.com/Later' },
-      ],
+      tracks: [savedAs('Next'), savedAs('Later')],
       volume: 35,
     });
   });
@@ -124,8 +129,9 @@ describe('/replay', () => {
     expect(queue.titles()).toEqual(['https://example.com/saved-2']);
   });
 
-  it.fails('does not add the saved tracks to a queue that is already playing', async () => {
+  it('does not add the saved tracks to a queue that is already playing', async () => {
     const live = fakeQueue({ current: 'Live now', tracks: ['Live next'] });
+    live.channel = { id: 'voice-busy' }; // where the member is too
     queues.set('busy', live);
     await run('busy');
     expect(live.titles()).toEqual(['Live next']);

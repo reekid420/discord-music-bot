@@ -3,11 +3,18 @@ import { DefaultExtractors } from '@discord-player/extractor';
 import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
 import { YoutubeDlpExtractor } from './YoutubeDlpExtractor.js';
-import { captureQueueSnapshot, clearQueueSnapshot } from '../utils/queuePersist.js';
+import {
+  captureQueueSnapshot,
+  clearQueueSnapshot,
+  savePlayingQueues,
+} from '../utils/queuePersist.js';
 import { serializeTrack } from '../utils/trackDto.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
+import { createPrefetcher } from './prefetch.js';
 import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
+
+const SAVE_INTERVAL_MS = 15_000;
 
 /** Voice did not become ready within the library's connection timeout. */
 function isVoiceTimeout(queue, error) {
@@ -22,6 +29,9 @@ function isVoiceTimeout(queue, error) {
 export async function setupPlayer(client) {
   const player = new Player(client, {
     skipFFmpeg: false,
+    // It hands out the same Track again, with the first requester's name.
+    // The extractors keep their own lookups instead.
+    queryCache: null,
   });
 
   // Register default extractors (SoundCloud, Spotify bridge, Attachment/File, etc.)
@@ -33,7 +43,7 @@ export async function setupPlayer(client) {
   // YouTube via yt-dlp (youtube-dl-exec). Replaces discord-player-youtubei:
   // youtubei.js stream URLs fail to play (silent fall-through, no audio), while
   // yt-dlp's URLs verified working from this host (curl 200 on googlevideo).
-  await player.extractors.register(YoutubeDlpExtractor, {});
+  const youtube = await player.extractors.register(YoutubeDlpExtractor, {});
 
   console.log('[Player] All extractors registered');
 
@@ -42,7 +52,13 @@ export async function setupPlayer(client) {
     writeVerboseLog('Player:Debug', message);
   });
 
-  const guard = createPlaybackGuard();
+  const guard = createPlaybackGuard({
+    // The address may be the cause, so the next attempt gets a fresh one
+    onFailure: (track) => youtube?.forgetAddress(track.url),
+  });
+  const prefetchNext = createPrefetcher(async (url) => {
+    if (await youtube?.validate(url)) await youtube.loadAddress(url);
+  });
 
   player.events.on('playerTrigger', (queue) => guard.onTrigger(queue));
   player.events.on('playerFinish', (queue, track) => guard.onFinish(queue, track));
@@ -53,18 +69,21 @@ export async function setupPlayer(client) {
     checkAutoLeave(client, queue.guild);
     console.log(`[Player] Now playing: ${track.title} in ${queue.guild.name}`);
     captureQueueSnapshot(queue.guild.id);
+    prefetchNext(queue);
     client.emit('playerTrackStart', queue.guild.id, serializeTrack(track), queue);
   });
 
   player.events.on('audioTrackAdd', (queue, track) => {
     console.log(`[Player] Track added: ${track.title}`);
     captureQueueSnapshot(queue.guild.id);
+    prefetchNext(queue);
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
   player.events.on('audioTracksAdd', (queue, tracks) => {
     console.log(`[Player] ${tracks.length} tracks added to queue`);
     captureQueueSnapshot(queue.guild.id);
+    prefetchNext(queue);
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
@@ -110,6 +129,8 @@ export async function setupPlayer(client) {
     writeVerboseLog('PlayerEvent:error', `General error: ${error.stack || error}`);
     console.error(`[Player] General error in ${queue.guild?.name ?? 'unknown'}:`, error.message);
   });
+
+  setInterval(() => savePlayingQueues(player), SAVE_INTERVAL_MS).unref();
 
   return player;
 }
