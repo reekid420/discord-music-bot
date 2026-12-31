@@ -25,5 +25,6 @@ export async function execute(interaction) {
   }
 
   queue.tracks.shuffle();
+  interaction.client.emit('playerQueueUpdate', interaction.guildId, queue);
   await interaction.reply(`🔀 Shuffled **${queue.tracks.size}** tracks.`);
 }

@@ -34,5 +34,6 @@ export async function execute(interaction) {
 
   const level = interaction.options.getInteger('level', true);
   queue.node.setVolume(level);
+  interaction.client.io?.emitState(interaction.guildId);
   await interaction.reply(`🔊 Volume set to **${level}%**`);
 }

@@ -27,22 +27,24 @@ if (COOKIES_FILE) COMMON_FLAGS.cookies = COOKIES_FILE;
 // so the session doesn't trip the rate limiter.
 const BULK_FLAGS = { ...COMMON_FLAGS, sleepRequests: 1 };
 
-// Single-video resolves normally take seconds; a rate-limited session can
-// wedge yt-dlp for many minutes (observed: 12min before SoundCloud saved the
-// play). Fail fast so discord-player's fallback extractors can take over.
-const RESOLVE_TIMEOUT_MS = 60_000;
+// A rate-limited session can wedge yt-dlp for many minutes. Fail fast so
+// discord-player's fallback extractors can take over.
+const LOOKUP_TIMEOUT = { timeoutMs: 30_000 };
+const PLAYLIST_TIMEOUT = { timeoutMs: 90_000 };
 
-function withTimeout(promise, label) {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`${label} timed out after ${RESOLVE_TIMEOUT_MS / 1000}s`)),
-        RESOLVE_TIMEOUT_MS
-      );
-    }),
-  ]).finally(() => clearTimeout(timer));
+// A video with an ad gets a stream address that answers 403 until `available_at`.
+const AVAILABLE_MARGIN_MS = 500;
+const MAX_AVAILABLE_WAIT_MS = 15_000;
+
+/**
+ * Wait until YouTube accepts requests for a stream address.
+ * @param {number | null | undefined} availableAt Unix time in seconds
+ */
+async function waitUntilAvailable(availableAt) {
+  if (!Number.isFinite(availableAt)) return;
+  const waitMs = availableAt * 1000 + AVAILABLE_MARGIN_MS - Date.now();
+  if (waitMs <= 0) return;
+  await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, MAX_AVAILABLE_WAIT_MS)));
 }
 
 function toTimecode(seconds) {
@@ -95,36 +97,32 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   }
 
   async handleSearch(query, context) {
-    const data = await runYtdlp(`ytsearch5:${query}`, {
-      ...BULK_FLAGS,
-      dumpSingleJson: true,
-      flatPlaylist: true,
-    });
+    const data = await runYtdlp(
+      `ytsearch5:${query}`,
+      { ...BULK_FLAGS, dumpSingleJson: true, flatPlaylist: true },
+      LOOKUP_TIMEOUT
+    );
     const entries = Array.isArray(data?.entries) ? data.entries.filter(Boolean) : [];
     const tracks = entries.map((e) => this.makeTrack(e, context)).filter(Boolean);
     return { playlist: null, tracks };
   }
 
   async handleVideo(url, context) {
-    const data = await withTimeout(
-      runYtdlp(url, {
-        ...COMMON_FLAGS,
-        dumpJson: true,
-        noPlaylist: true,
-      }),
-      'YouTube metadata resolve'
+    const data = await runYtdlp(
+      url,
+      { ...COMMON_FLAGS, dumpJson: true, noPlaylist: true },
+      LOOKUP_TIMEOUT
     );
     const track = this.makeTrack(data, context);
     return { playlist: null, tracks: track ? [track] : [] };
   }
 
   async handlePlaylist(url, context) {
-    const data = await runYtdlp(url, {
-      ...BULK_FLAGS,
-      dumpSingleJson: true,
-      flatPlaylist: true,
-      yesPlaylist: true,
-    });
+    const data = await runYtdlp(
+      url,
+      { ...BULK_FLAGS, dumpSingleJson: true, flatPlaylist: true, yesPlaylist: true },
+      PLAYLIST_TIMEOUT
+    );
     const entries = (Array.isArray(data?.entries) ? data.entries.filter(Boolean) : []).slice(
       0,
       MAX_PLAYLIST_TRACKS
@@ -177,18 +175,14 @@ export class YoutubeDlpExtractor extends BaseExtractor {
   // Returning a URL string (not a pipe) lets discord-player drive ffmpeg itself,
   // which keeps the dashboard seek endpoint working.
   async stream(track) {
-    const res = await withTimeout(
-      runYtdlp(track.url, {
-        ...COMMON_FLAGS,
-        getUrl: true,
-        format: 'bestaudio/best',
-        noPlaylist: true,
-      }),
-      'YouTube stream resolve'
+    const data = await runYtdlp(
+      track.url,
+      { ...COMMON_FLAGS, dumpJson: true, format: 'bestaudio/best', noPlaylist: true },
+      LOOKUP_TIMEOUT
     );
-    const url = (typeof res === 'string' ? res : (res?.stdout ?? '')).trim().split('\n')[0];
-    if (!url) throw new Error('yt-dlp returned no stream URL');
-    return url;
+    if (!data?.url) throw new Error('yt-dlp returned no stream URL');
+    await waitUntilAvailable(data.available_at);
+    return data.url;
   }
 
   async getRelatedTracks() {

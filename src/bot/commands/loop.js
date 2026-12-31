@@ -43,6 +43,7 @@ export async function execute(interaction) {
   };
 
   queue.setRepeatMode(modes[mode]);
+  interaction.client.io?.emitState(interaction.guildId);
 
   const labels = {
     off: '➡️ Loop off',

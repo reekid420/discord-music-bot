@@ -4,7 +4,7 @@ import { getMemberVoiceChannel } from '../utils/permissions.js';
 import { pickSearchEngine } from '../utils/urlHelpers.js';
 import { shouldFallbackToSoundcloud } from '../utils/searchFallback.js';
 import { safeEmbedUrl } from '../utils/formatters.js';
-import { getGuildSettings } from '../../db/database.js';
+import { queueOptions } from '../utils/queueOptions.js';
 
 export const data = new SlashCommandBuilder()
   .setName('play')
@@ -28,25 +28,14 @@ export async function execute(interaction) {
 
   const query = interaction.options.getString('query', true);
   const player = interaction.client.player;
-  const defaultVolume = Math.max(
-    1,
-    Math.min(100, getGuildSettings(interaction.guildId)?.default_volume ?? 80)
-  );
 
   // For YouTube playlist URLs use AUTO so the full playlist loads.
   // For plain text searches use YOUTUBE_SEARCH to prevent Mix auto-queue.
   const searchEngine = pickSearchEngine(query, QueryType);
-  const nodeOptions = {
-    metadata: {
-      channel: interaction.channel,
-      guild: interaction.guild,
-    },
-    volume: defaultVolume,
-    leaveOnEmpty: true,
-    leaveOnEmptyCooldown: 300_000,
-    leaveOnEnd: false,
-    leaveOnEndCooldown: 300_000,
-  };
+  const nodeOptions = queueOptions(interaction.guildId, {
+    channel: interaction.channel,
+    guild: interaction.guild,
+  });
 
   let result;
   let viaSoundcloud = false;
@@ -84,6 +73,11 @@ export async function execute(interaction) {
         .followUp({ content: `❌ Could not play: ${error.message}` })
         .catch(() => {});
     }
+  }
+
+  // Stopped, or voice never connected, while the song was loading
+  if (result.queue?.deleted) {
+    return interaction.followUp({ content: '⏹️ Playback request cancelled.' }).catch(() => {});
   }
 
   const isPlaylistResult = !!result.searchResult?.playlist;

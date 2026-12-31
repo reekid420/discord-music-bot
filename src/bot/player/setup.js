@@ -4,6 +4,14 @@ import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
 import { YoutubeDlpExtractor } from './YoutubeDlpExtractor.js';
 import { captureQueueSnapshot, clearQueueSnapshot } from '../utils/queuePersist.js';
+import { clearVotes } from '../utils/voteSkip.js';
+import { checkAutoLeave } from '../events/voiceStateUpdate.js';
+import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
+
+/** Voice did not become ready within the library's connection timeout. */
+function isVoiceTimeout(queue, error) {
+  return error?.name === 'AbortError' && queue.connection?.state.status !== 'ready';
+}
 
 /**
  * Set up the discord-player instance with all extractors.
@@ -33,7 +41,15 @@ export async function setupPlayer(client) {
     writeVerboseLog('Player:Debug', message);
   });
 
+  const guard = createPlaybackGuard();
+
+  player.events.on('playerTrigger', (queue) => guard.onTrigger(queue));
+  player.events.on('playerFinish', (queue, track) => guard.onFinish(queue, track));
+
   player.events.on('playerStart', (queue, track) => {
+    clearVotes(queue.guild.id);
+    if (guard.onStart(queue, track)) return;
+    checkAutoLeave(client, queue.guild);
     const meta = {
       title: track.title,
       artist: track.author,
@@ -59,29 +75,29 @@ export async function setupPlayer(client) {
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
-  player.events.on('playerSkip', (queue, track) => {
-    // This fires when a track is skipped — INCLUDING when it errors out silently.
-    // If you see this for a track you didn't skip, the stream failed.
-    console.warn(`[Player] Track skipped (stream error?): ${track.title}`);
-    captureQueueSnapshot(queue.guild.id);
+  player.events.on('playerSkip', (queue, track, reason) => {
+    guard.onSkip(queue, track, reason);
+    if (reason === 'ERR_NO_STREAM') {
+      console.error(`[Player] Track skipped (error: ${reason}): ${track.title}`);
+    } else {
+      console.log(`[Player] Track skipped (${reason}): ${track.title}`);
+      captureQueueSnapshot(queue.guild.id);
+    }
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
-  player.events.on('disconnect', (queue) => {
-    console.log(`[Player] Disconnected from ${queue.guild.name}`);
-    client.emit('playerDisconnect', queue.guild.id);
-  });
-
-  player.events.on('emptyChannel', (queue) => {
-    console.log(`[Player] Empty channel, leaving ${queue.guild.name}`);
+  // Every way of leaving (stop, kick, auto-leave, voice timeout) deletes the queue.
+  player.events.on('queueDelete', (queue) => {
+    console.log(`[Player] Left ${queue.guild.name}`);
+    clearVotes(queue.guild.id);
     client.emit('playerDisconnect', queue.guild.id);
   });
 
   player.events.on('emptyQueue', (queue) => {
     console.log(`[Player] Queue empty in ${queue.guild.name}`);
     // Queue finished naturally — drop the snapshot so /replay doesn't
-    // resurrect a finished queue. (Manual /stop keeps it for recovery.)
-    clearQueueSnapshot(queue.guild.id);
+    // resurrect a finished queue. (Manual /stop and a failed track keep it.)
+    if (!guard.lastTrackFailed(queue)) clearQueueSnapshot(queue.guild.id);
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
@@ -92,6 +108,12 @@ export async function setupPlayer(client) {
   });
 
   player.events.on('error', (queue, error) => {
+    if (isVoiceTimeout(queue, error)) {
+      console.error(`[Player] Could not connect to voice in ${queue.guild.name}`);
+      sendNotice(queue, "⚠️ Couldn't connect to the voice channel. Try /play again.");
+      queue.delete(); // otherwise later tracks only queue up behind this one
+      return;
+    }
     writeVerboseLog('PlayerEvent:error', `General error: ${error.stack || error}`);
     console.error(`[Player] General error in ${queue.guild?.name ?? 'unknown'}:`, error.message);
   });

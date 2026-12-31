@@ -13,9 +13,9 @@ import {
   importPlaylistTracks,
   deletePlaylist,
   updatePlaylist,
-  getGuildSettings,
 } from '../../db/database.js';
 import { truncate } from '../utils/formatters.js';
+import { queueOptions } from '../utils/queueOptions.js';
 
 export const data = new SlashCommandBuilder()
   .setName('playlist')
@@ -241,22 +241,15 @@ async function handlePlay(interaction) {
   await interaction.deferReply();
 
   const player = interaction.client.player;
-  const defaultVolume = Math.max(
-    1,
-    Math.min(100, getGuildSettings(interaction.guildId)?.default_volume ?? 80)
-  );
   let added = 0;
 
   for (const t of tracks) {
     try {
       await player.play(vc, t.url, {
-        nodeOptions: {
-          metadata: { channel: interaction.channel, guild: interaction.guild },
-          volume: defaultVolume,
-          leaveOnEmpty: true,
-          leaveOnEmptyCooldown: 300_000,
-          leaveOnEnd: false,
-        },
+        nodeOptions: queueOptions(interaction.guildId, {
+          channel: interaction.channel,
+          guild: interaction.guild,
+        }),
         requestedBy: interaction.user,
         // Treat stored entries as direct URLs/auto-detect so they never
         // trigger a keyword search that could pull in a YouTube Mix.

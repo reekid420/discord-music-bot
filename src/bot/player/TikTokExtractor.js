@@ -6,6 +6,8 @@ import { parseHttpUrl, runYtdlp, spawnYtdlp } from '../utils/ytdlp.js';
 // Set TIKTOK_COOKIES_FILE in .env to a Netscape-format cookies file.
 const COOKIES_FILE = process.env.TIKTOK_COOKIES_FILE || '';
 
+const LOOKUP_TIMEOUT = { timeoutMs: 30_000 };
+
 function ytdlpOptions(extra = {}) {
   const opts = { noWarnings: true, ...extra };
   if (COOKIES_FILE) opts.cookies = COOKIES_FILE; // yt-dlp flag: --cookies
@@ -90,7 +92,11 @@ export class TikTokExtractor extends BaseExtractor {
         const tracks = [];
         for (const v of videos) {
           try {
-            const data = await runYtdlp(v.url, ytdlpOptions({ dumpJson: true, noPlaylist: true }));
+            const data = await runYtdlp(
+              v.url,
+              ytdlpOptions({ dumpJson: true, noPlaylist: true }),
+              LOOKUP_TIMEOUT
+            );
             if (!data) continue;
             tracks.push(this.#makeTrack(data, context, v.url));
             if (tracks.length >= 3) break; // top 3 uses of the sound is plenty
@@ -103,7 +109,11 @@ export class TikTokExtractor extends BaseExtractor {
       }
 
       // Regular video or short link: direct metadata dump
-      const data = await runYtdlp(query, ytdlpOptions({ dumpJson: true, noPlaylist: true }));
+      const data = await runYtdlp(
+        query,
+        ytdlpOptions({ dumpJson: true, noPlaylist: true }),
+        LOOKUP_TIMEOUT
+      );
       if (!data) {
         writeVerboseLog('TikTokExtractor', `Failed to dump info: no data for ${query}`);
         return this.createResponse();
@@ -153,7 +163,9 @@ export class TikTokExtractor extends BaseExtractor {
       );
 
       // The child process is also a promise that rejects when yt-dlp fails.
+      let closed = false;
       stream.catch((err) => {
+        if (closed) return;
         const lines = String(err?.stderr || err?.message || err)
           .trim()
           .split('\n');
@@ -170,7 +182,18 @@ export class TikTokExtractor extends BaseExtractor {
         writeVerboseLog('TikTokExtractor:Process', `Process error: ${err.stack || err}`);
       });
 
-      return stream.stdout;
+      // Piping does not close the source, so end yt-dlp when ffmpeg goes away.
+      const { stdout } = stream;
+      const pipe = stdout.pipe;
+      stdout.pipe = (destination, options) => {
+        destination.once('close', () => {
+          closed = true;
+          stream.kill('SIGKILL');
+        });
+        return pipe.call(stdout, destination, options);
+      };
+
+      return stdout;
     } catch (error) {
       writeVerboseLog('TikTokExtractor:Stream', `Failed to stream: ${error.stack || error}`);
       console.error(`[TikTokExtractor] Failed to stream: ${error.message}`);
