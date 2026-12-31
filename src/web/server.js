@@ -73,6 +73,9 @@ export function startWebServer(client) {
   app.use('/api/guilds', guildRoutes(client));
 
   // SPA fallback
+  // Everything else under /api. Behind the session check, so strangers cannot tell routes apart
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
   app.get('/{*path}', (req, res) => {
     res.sendFile(join(__dirname, 'public', 'index.html'));
   });
@@ -80,6 +83,14 @@ export function startWebServer(client) {
   // ─── Central error handler (never leaks internals) ───
   app.use((err, req, res, _next) => {
     console.error('[Web] Unhandled error:', err);
+    // Not logged: the error carries the body, which can hold a password
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Invalid JSON' });
+    }
+    if (err?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Request too large' });
+    }
+
     if (res.headersSent) return;
     res.status(500).json({ error: 'Internal server error' });
   });

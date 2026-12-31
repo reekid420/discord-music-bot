@@ -16,11 +16,6 @@ Updated December 31, 2026, for commit `f3d2cf8`. Remove an entry in the same cha
 - **`/extract` allows 25 MB, but Discord's default limit is [20 MiB](https://docs.discord.com/developers/reference#uploading-files).** From the code. Files in between probably fail when sent.
 - **`/extract` does not use the cookie files and has no time limit.** From the code. YouTube limits and age-restricted TikToks can fail there while `/play` works. A failed download can also leave files in the temporary folder.
 
-## Dashboard
-
-- **Requests to `/api/player` without a body answer 500.** Seen in a local test. JSON that cannot be read does the same on every route. The page itself always sends a body.
-- **An unknown address under `/api` answers with the dashboard page and status 200.** Seen in a local test.
-
 ## Tools
 
 - `src/bot/deploy-commands.js` exits normally when registering fails. Read its output.

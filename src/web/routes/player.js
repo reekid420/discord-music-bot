@@ -9,6 +9,12 @@ import {
   queueNodeDefaults,
 } from '../helpers.js';
 
+/** Refuse a request that does not say which server it is for. */
+function requireGuild(req, res, next) {
+  if (!req.body?.guild) return res.status(400).json({ error: 'guild required' });
+  next();
+}
+
 /**
  * Player control routes.
  * @param {import('discord.js').Client} client
@@ -43,7 +49,7 @@ export function playerRoutes(client) {
 
   // POST /api/player/play — play by query
   router.post('/play', async (req, res) => {
-    const { guild: guildId, query } = req.body;
+    const { guild: guildId, query } = req.body ?? {};
     if (!guildId || !query) return res.status(400).json({ error: 'guild and query required' });
 
     const guild = client.guilds.cache.get(guildId);
@@ -80,7 +86,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/seek — { guild, position: ms }
-  router.post('/seek', async (req, res) => {
+  router.post('/seek', requireGuild, async (req, res) => {
     const { guild: guildId, position } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue || !queue.currentTrack) return res.status(404).json({ error: 'No active track' });
@@ -96,7 +102,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/skip
-  router.post('/skip', (req, res) => {
+  router.post('/skip', requireGuild, (req, res) => {
     const { guild: guildId } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
@@ -105,7 +111,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/pause
-  router.post('/pause', (req, res) => {
+  router.post('/pause', requireGuild, (req, res) => {
     const { guild: guildId } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
@@ -115,7 +121,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/resume
-  router.post('/resume', (req, res) => {
+  router.post('/resume', requireGuild, (req, res) => {
     const { guild: guildId } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
@@ -125,7 +131,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/loop — { guild, mode: 0|1|2 }
-  router.post('/loop', (req, res) => {
+  router.post('/loop', requireGuild, (req, res) => {
     const { guild: guildId, mode } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
@@ -141,7 +147,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/stop
-  router.post('/stop', (req, res) => {
+  router.post('/stop', requireGuild, (req, res) => {
     const { guild: guildId } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
@@ -151,7 +157,7 @@ export function playerRoutes(client) {
   });
 
   // POST /api/player/volume
-  router.post('/volume', (req, res) => {
+  router.post('/volume', requireGuild, (req, res) => {
     const { guild: guildId, volume } = req.body;
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
