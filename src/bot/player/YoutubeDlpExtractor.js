@@ -21,6 +21,7 @@ const COOKIES_FILE = process.env.YOUTUBE_COOKIES_FILE || '';
 const COMMON_FLAGS = {
   noWarnings: true,
   jsRuntimes: 'node',
+  useExtractors: 'default,-generic', // never open a page as an unknown website
 };
 if (COOKIES_FILE) COMMON_FLAGS.cookies = COOKIES_FILE;
 

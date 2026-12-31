@@ -15,6 +15,7 @@ vi.mock('../src/bot/utils/queuePersist.js', () => ({
 vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => null }));
 
 const { setupPlayer } = await import('../src/bot/player/setup.js');
+const { refusalFor } = await import('../src/bot/player/WebFileExtractor.js');
 
 // The real player and the real ffmpeg, without Discord.
 const dir = mkdtempSync(join(tmpdir(), 'miyabi-test-'));
@@ -133,6 +134,15 @@ describe('a web page on a local server', () => {
     const result = await player.search(server.url(path), { searchEngine: QueryType.AUTO });
     expect(result.tracks).toEqual([]);
     expect(JSON.stringify(result)).not.toContain('Secret');
+    expect(refusalFor(server.url(path))).toBe("That link isn't a real audio or video file.");
+  });
+
+  it('is no longer called refused once it has become a song', async () => {
+    server.files.set('/later.mp3', { type: 'audio/mpeg', body: page });
+    await find(server.url('/later.mp3'));
+    server.files.set('/later.mp3', { type: 'audio/mpeg', body: mp3 });
+    expect(await find(server.url('/later.mp3'))).toHaveLength(1);
+    expect(refusalFor(server.url('/later.mp3'))).toBeNull();
   });
 
   it('is refused when it replaces a song that was already found', async () => {
@@ -141,6 +151,12 @@ describe('a web page on a local server', () => {
     server.files.set('/replaced.mp3', { type: 'audio/mpeg', body: page });
     await expect(track.extractor.stream(track)).rejects.toThrow("isn't a real audio");
   });
+});
+
+it('does not call a link refused when its server cannot be reached', async () => {
+  const link = 'http://127.0.0.1:1/a.mp3';
+  expect(await find(link)).toEqual([]);
+  expect(refusalFor(link)).toBeNull();
 });
 
 it.each(['mp3', 'wav'])('still plays an uploaded %s', async (format) => {

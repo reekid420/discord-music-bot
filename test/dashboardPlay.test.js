@@ -1,8 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { QueryType } from 'discord-player';
 import { useDashboard } from './helpers/dashboard.js';
 import { useTempDatabase } from './helpers/database.js';
 import { fakeClient, fakeGuild } from './helpers/fakes.js';
+import { refusedLink } from './helpers/refusedLink.js';
 
 useTempDatabase();
 
@@ -26,4 +27,18 @@ it.each([
   const options = client.player.play.mock.calls[0][2];
   expect(options.searchEngine).toBe(searchEngine);
   expect(options.requestOptions).toEqual(requestOptions);
+});
+
+it.each([
+  ['a refused link', refusedLink, 400, "That link isn't a real audio or video file."],
+  ['another failure', () => 'https://youtu.be/a', 500, 'Playback failed'],
+])('answers %s without the internal error', async (_name, getLink, status, error) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const body = { guild: '1', query: await getLink() };
+  client.player.play.mockRejectedValueOnce(new Error('internal detail'));
+  const res = await dashboard.request('/api/player/play', { method: 'POST', body });
+  vi.restoreAllMocks();
+
+  expect(res.status).toBe(status);
+  expect(await res.json()).toEqual({ error });
 });
