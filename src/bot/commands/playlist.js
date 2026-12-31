@@ -15,6 +15,7 @@ import {
 } from '../../db/database.js';
 import { truncate } from '../utils/formatters.js';
 import { queueOptions } from '../utils/queueOptions.js';
+import { claimVoiceChannel } from '../utils/voiceClaim.js';
 
 export const data = new SlashCommandBuilder()
   .setName('playlist')
@@ -225,6 +226,9 @@ async function handlePlay(interaction) {
   if (tracks.length === 0) {
     return interaction.reply({ content: `❌ Playlist **${name}** is empty.`, flags: MessageFlags.Ephemeral });
   }
+
+  const refusal = claimVoiceChannel(interaction, vc);
+  if (refusal) return interaction.reply({ content: refusal, flags: MessageFlags.Ephemeral });
 
   await interaction.deferReply();
 

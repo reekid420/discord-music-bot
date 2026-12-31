@@ -1,9 +1,10 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { QueryType } from 'discord-player';
-import { getMemberVoiceChannel, isInSameVC } from '../utils/permissions.js';
+import { getMemberVoiceChannel } from '../utils/permissions.js';
 import { useQueue } from 'discord-player';
 import { getQueueSnapshot } from '../../db/database.js';
 import { queueOptions } from '../utils/queueOptions.js';
+import { claimVoiceChannel } from '../utils/voiceClaim.js';
 
 export const data = new SlashCommandBuilder()
   .setName('replay')
@@ -11,7 +12,7 @@ export const data = new SlashCommandBuilder()
 
 export async function execute(interaction) {
   const vc = getMemberVoiceChannel(interaction.member);
-  if (!vc || !isInSameVC(interaction.member, interaction.client)) {
+  if (!vc) {
     return interaction.reply({
       content: '❌ You need to be in a voice channel first.',
       flags: MessageFlags.Ephemeral,
@@ -25,6 +26,9 @@ export async function execute(interaction) {
       flags: MessageFlags.Ephemeral,
     });
   }
+
+  const refusal = claimVoiceChannel(interaction, vc);
+  if (refusal) return interaction.reply({ content: refusal, flags: MessageFlags.Ephemeral });
 
   await interaction.deferReply();
 

@@ -5,6 +5,7 @@ import { pickSearchEngine } from '../utils/urlHelpers.js';
 import { shouldFallbackToSoundcloud } from '../utils/searchFallback.js';
 import { safeEmbedUrl } from '../utils/formatters.js';
 import { queueOptions } from '../utils/queueOptions.js';
+import { claimVoiceChannel } from '../utils/voiceClaim.js';
 
 export const data = new SlashCommandBuilder()
   .setName('play')
@@ -23,6 +24,9 @@ export async function execute(interaction) {
   if (!vc) {
     return interaction.reply({ content: '❌ You need to be in a voice channel.', flags: MessageFlags.Ephemeral });
   }
+
+  const refusal = claimVoiceChannel(interaction, vc);
+  if (refusal) return interaction.reply({ content: refusal, flags: MessageFlags.Ephemeral });
 
   await interaction.deferReply();
 
