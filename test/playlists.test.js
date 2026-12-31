@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PermissionFlagsBits } from 'discord.js';
+import { QueryType } from 'discord-player';
 import * as playlistCommand from '../src/bot/commands/playlist.js';
 import {
   addPlaylistTrack,
@@ -222,6 +223,28 @@ describe('importing a playlist', () => {
     expect(text).toContain('❌');
     expect(text).not.toContain('refused by test');
     expect(titlesOf(playlist)).toEqual(['A']);
+  });
+});
+
+describe('/playlist add with a query', () => {
+  it.each([
+    ['https://soundcloud.com/artist/song', QueryType.AUTO],
+    ['https://open.spotify.com/track/1', QueryType.AUTO],
+    ['https://www.youtube.com/watch?v=abc', QueryType.AUTO],
+    ['artist song', QueryType.YOUTUBE_SEARCH],
+  ])('looks up %s with %s', async (query, searchEngine) => {
+    const playlist = createPlaylist('me', `For ${query}`, '1');
+    const client = fakeClient();
+    client.player.search.mockResolvedValueOnce({ tracks: [fakeTrack('Found')] });
+    const member = fakeMember({ id: 'me', guild: fakeGuild('1') });
+    const options = { name: playlist.name, query };
+    await playlistCommand.execute(fakeInteraction({ client, member, subcommand: 'add', options }));
+
+    expect(client.player.search).toHaveBeenCalledExactlyOnceWith(
+      query,
+      expect.objectContaining({ searchEngine })
+    );
+    expect(titlesOf(playlist)).toEqual(['Found']);
   });
 });
 

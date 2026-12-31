@@ -12,7 +12,6 @@ Updated December 31, 2026, for commit `f3d2cf8`. Remove an entry in the same cha
 - **`/play` does not check which channel you are in.** From the code. If the bot plays in another channel, your track joins that queue.
 - **`/play` can show raw error text.** From the code, in `src/bot/commands/play.js`.
 - **A failed track is not reported in Discord when the queue was started from the dashboard.** From the code. That queue has no text channel, and it stays that way when someone uses `/play` later. The log has the failure.
-- **`/playlist add` searches YouTube for other links.** From the code. A SoundCloud or Spotify link is treated as search words. The dashboard opens those links properly.
 - **`/extract` allows 25 MB, but Discord's default limit is [20 MiB](https://docs.discord.com/developers/reference#uploading-files).** From the code. Files in between probably fail when sent.
 - **`/extract` does not use the cookie files and has no time limit.** From the code. YouTube limits and age-restricted TikToks can fail there while `/play` works. A failed download can also leave files in the temporary folder.
 

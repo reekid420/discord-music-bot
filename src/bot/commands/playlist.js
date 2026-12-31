@@ -1,7 +1,7 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { getMemberVoiceChannel, isDJ } from '../utils/permissions.js';
 import { QueryType, useQueue } from 'discord-player';
-import { isYouTubePlaylistUrl } from '../utils/urlHelpers.js';
+import { isYouTubePlaylistUrl, pickSearchEngine } from '../utils/urlHelpers.js';
 import {
   createPlaylist,
   getUserPlaylists,
@@ -172,10 +172,10 @@ async function handleAdd(interaction) {
         );
       }
 
-      // ── Single track search ──
+      // ── Single track: a link, or words to search for ──
       const result = await player.search(query, {
         requestedBy: interaction.user,
-        searchEngine: QueryType.YOUTUBE_SEARCH,
+        searchEngine: pickSearchEngine(query, QueryType),
       });
       if (!result || !result.tracks.length) {
         return interaction.followUp({ content: '❌ No results found for that query.' });
