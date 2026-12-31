@@ -361,3 +361,53 @@ describe('/playlist used by a DJ', () => {
     expect((await run('view', 'away', { name: 'My own' })).text()).toContain('Own song');
   });
 });
+
+describe('playing a playlist from the dashboard', () => {
+  const guild = fakeGuild('play');
+  const { client } = dashboard;
+  let playlist;
+
+  beforeAll(() => {
+    guild.channels.cache.set('vc', {
+      id: 'vc',
+      guild,
+      isVoiceBased: () => true,
+      members: { filter: () => ({ size: 1 }) },
+    });
+    client.guilds.cache.set(guild.id, guild);
+    playlist = createPlaylist('me', 'From dashboard', guild.id);
+    for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) {
+      const url = `https://www.youtube.com/watch?v=${id}`;
+      addPlaylistTrack(playlist.id, { title: id, url, duration_ms: 60_000 });
+    }
+  });
+  afterEach(() => {
+    queues.clear();
+    vi.restoreAllMocks();
+  });
+
+  const play = () =>
+    dashboard.request(`/api/playlists/${playlist.id}/play`, {
+      method: 'POST',
+      body: { guild: guild.id },
+    });
+
+  it('uses the stored details instead of looking up each track', async () => {
+    client.player.search.mockClear();
+    const res = await play();
+    expect(await res.json()).toEqual({ success: true, added: 2, total: 2 });
+    expect(client.player.search).not.toHaveBeenCalled();
+    expect(queues.get(guild.id).currentTrack.title).toBe('aaaaaaaaaaa');
+    expect(queues.get(guild.id).titles()).toEqual(['bbbbbbbbbbb']);
+  });
+
+  it('answers 500 without details when it cannot join', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(client.player.nodes, 'create').mockImplementationOnce(() => {
+      throw new Error('internal detail');
+    });
+    const res = await play();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to play playlist' });
+  });
+});

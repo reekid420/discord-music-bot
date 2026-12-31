@@ -134,7 +134,7 @@ Positions start at 1, and 1 is the next track. A position must be a whole number
 | `DELETE /api/playlists/:id` | | `{success}` | 404 |
 | `POST /api/playlists/:id/tracks` | `{title, url, duration_ms?, thumbnail?}` | `{success, trackCount}` | 400 field missing, 404 |
 | `DELETE /api/playlists/:id/tracks/:trackId` | | `{success}` | 404 no such track in this playlist |
-| `POST /api/playlists/:id/play` | `{guild}` | `{success, added, total}` | 400 no guild, empty playlist or no voice channel, 404 unknown playlist or guild |
+| `POST /api/playlists/:id/play` | `{guild}` | `{success, added, total}` | 400 no guild, empty playlist or no voice channel, 404 unknown playlist or guild, 500 |
 | `POST /api/playlists/:id/import` | `{url}` | `{success, added, skipped, total, playlistTitle}` | 400 no url or no tracks found, 404, 500 |
 
 `import` skips links that are already in the playlist. If the database refuses one track, none are added. Names are saved without spaces around them.

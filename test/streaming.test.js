@@ -74,3 +74,93 @@ describe('TikTok stream', () => {
     expect(child.kill).toHaveBeenCalledWith('SIGKILL');
   });
 });
+
+describe('YouTube HLS address', () => {
+  const NORMAL = 'https://media.example/audio?expire=4000000000';
+  const url = 'https://www.youtube.com/watch?v=hls';
+  let extractor;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    ytdlp.mockReset();
+    extractor = new YoutubeDlpExtractor({ player: {} });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const hls = (id, language, extra) => ({
+    format_id: id,
+    language,
+    vcodec: 'none',
+    url: `https://hls.example/${id}/expire/4000000000/index.m3u8`,
+    ...extra,
+  });
+
+  function lookup({ wait = 6, formats = [hls('233'), hls('234')], language } = {}) {
+    const available_at = Date.now() / 1000 + wait;
+    ytdlp.mockResolvedValue({ url: NORMAL, available_at, formats, language });
+  }
+
+  /** The address and how long it was held back. */
+  async function open() {
+    const start = Date.now();
+    const opened = extractor.stream({ url }).then((address) => [address, Date.now() - start]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    return opened;
+  }
+
+  it('is used at once when the normal one is not ready', async () => {
+    lookup();
+    expect(await open()).toEqual([hls('234').url, 0]);
+  });
+
+  it.each([
+    ['ready', -5, 0],
+    ['almost ready', 0.75, 1250],
+  ])('is not used when the normal one is %s', async (_name, wait, held) => {
+    lookup({ wait });
+    expect(await open()).toEqual([NORMAL, held]);
+  });
+
+  it('is left for the normal one once that is ready, without a new lookup', async () => {
+    lookup();
+    await extractor.loadAddress(url);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await open()).toEqual([NORMAL, 500]);
+    expect(ytdlp).toHaveBeenCalledOnce();
+  });
+
+  it('gives way to the normal one, with its wait, after it failed', async () => {
+    lookup({ wait: 30 });
+    expect((await open())[0]).toBe(hls('234').url);
+    extractor.forgetAddress(url);
+    expect(await open()).toEqual([NORMAL, 10_500]); // 20 of 30 seconds have passed
+    expect(ytdlp).toHaveBeenCalledOnce();
+    extractor.forgetAddress(url);
+    await open();
+    expect(ytdlp).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['the original language', 'en', '234-1'],
+    ['no guess when the language is unknown', undefined, null],
+    ['no dub when the original is missing', 'fr', null],
+  ])('uses %s of a dubbed video', async (_name, language, expected) => {
+    const formats = [hls('234-0', 'de'), hls('233-1', 'en'), hls('234-1', 'en')];
+    lookup({ language, formats });
+    expect((await open())[0]).toBe(expected ? hls(expected).url : NORMAL);
+  });
+
+  it('is not used when the only one is in another language', async () => {
+    lookup({ language: 'en', formats: [hls('234', 'de')] });
+    expect((await open())[0]).toBe(NORMAL);
+  });
+
+  it.each([
+    ['protected', hls('234', null, { has_drm: true })],
+    ['with a picture', hls('234', null, { vcodec: 'avc1' })],
+    ['of another kind', hls('2340')],
+  ])('is not used when it is %s', async (_name, format) => {
+    lookup({ formats: [format] });
+    expect((await open())[0]).toBe(NORMAL);
+  });
+});
