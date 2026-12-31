@@ -1,22 +1,4 @@
 allowBuilds:
-  '@discordjs/opus': true
   better-sqlite3: true
-  canvas: true
   esbuild: true
-  ffmpeg-static: true
   youtube-dl-exec: true
-onlyBuiltDependencies:
-  - '@discordjs/opus'
-  - '@lng2004/node-datachannel'
-  - '@seydx/node-av-win32-x64-mingw'
-  - '@seydx/node-av-win32-x64-msvc'
-  - better-sqlite3
-  - canvas
-  - esbuild
-  - ffmpeg-static
-  - node-av
-  - sharp
-  - youtube-dl-exec
-  - zeromq
-overrides:
-  youtubei.js: ^18.0.0
