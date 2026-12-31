@@ -19,10 +19,10 @@ function renderPlaylists(playlists) {
   grid.innerHTML = playlists
     .map(
       (p) => `
-    <div class="playlist-card" data-id="${p.id}">
-      <div class="playlist-card-name">${p.is_public ? '🌐' : '🔒'} ${escapeHtml(p.name)}</div>
-      <div class="playlist-card-meta">${p.trackCount} tracks</div>
-    </div>
+    <button class="playlist-card" data-id="${p.id}">
+      <span class="playlist-card-name">${p.is_public ? '🌐' : '🔒'} ${escapeHtml(p.name)}</span>
+      <span class="playlist-card-meta">${p.trackCount} tracks</span>
+    </button>
   `
     )
     .join('');

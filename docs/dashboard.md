@@ -16,6 +16,8 @@ The list at the top has every server the bot is in. Now Playing, Queue and Setti
 
 ## Views
 
+Up to 768 pixels wide, the five views are in a bar at the bottom. While something plays, a strip above it shows the track with a play or pause button. Tap the track to open Now Playing. That view has the full controls, so the strip is not shown there.
+
 ### Now Playing
 
 - Cover, title and artist

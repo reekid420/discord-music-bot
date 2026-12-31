@@ -10,6 +10,7 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 
 ### Changed
 
+- On phones, the dashboard has its views in a bar at the bottom, with the current track above it. Buttons are larger, and long names no longer push them off the screen.
 - The files in `docs/` have lowercase names and match the code again.
 - `docs/CHANGELOG-2026-08.md` is now [docs/debugging-2026-08.md](docs/debugging-2026-08.md).
 

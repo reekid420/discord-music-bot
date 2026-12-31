@@ -121,6 +121,7 @@ function selectGuild(guildId) {
 }
 
 // ─── Navigation ───
+const phone = window.matchMedia('(max-width: 768px)'); // the same width as in styles.css
 $$('.nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     $$('.nav-btn').forEach((b) => b.classList.remove('active'));
@@ -129,6 +130,8 @@ $$('.nav-btn').forEach((btn) => {
     const viewId = btn.dataset.view;
     $$('.view').forEach((v) => v.classList.remove('active'));
     $(`#view-${viewId}`).classList.add('active');
+    // The bottom bar is in reach anywhere on the page, so start the new view at its top
+    if (phone.matches) window.scrollTo(0, 0);
 
     // Load view-specific data
     if (viewId === 'playlists') loadPlaylists();
@@ -136,6 +139,18 @@ $$('.nav-btn').forEach((btn) => {
     if (viewId === 'settings') loadSettings();
   });
 });
+
+$('#mini-open').addEventListener('click', () => $('.nav-btn[data-view="nowplaying"]').click());
+
+// The keyboard covers the bottom of the page, so tell styles.css how much, for the error message
+const viewport = window.visualViewport;
+function measureKeyboard() {
+  const zoomed = viewport.scale > 1.01;
+  const covered = zoomed ? 0 : window.innerHeight - viewport.height - viewport.offsetTop;
+  document.documentElement.style.setProperty('--keyboard', `${Math.max(0, Math.round(covered))}px`);
+}
+viewport?.addEventListener('resize', measureKeyboard);
+viewport?.addEventListener('scroll', measureKeyboard);
 
 // ─── Boot ───
 async function checkAuth() {
