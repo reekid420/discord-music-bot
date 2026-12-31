@@ -9,6 +9,7 @@ let interaction, play;
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   play = vi.fn();
+  const queue = { channel: {}, tracks: { size: 0 } };
   const guild = { id: 'guild', members: { cache: new Map() } };
   interaction = {
     guild,
@@ -16,7 +17,10 @@ beforeEach(() => {
     channel: {},
     user: { id: 'user', tag: 'user' },
     member: { voice: { channel: { id: 'voice' } }, guild },
-    client: { user: { id: 'bot' }, player: { queues: new Map(), play } },
+    client: {
+      user: { id: 'bot' },
+      player: { queues: new Map(), nodes: { create: () => queue }, play },
+    },
     options: { getString: () => 'https://youtu.be/a' },
     reply: vi.fn(),
     deferReply: vi.fn(),

@@ -1,11 +1,12 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { QueryType } from 'discord-player';
 import { getMemberVoiceChannel } from '../utils/permissions.js';
-import { pickSearchEngine } from '../utils/urlHelpers.js';
+import { isUrl, pickSearchEngine } from '../utils/urlHelpers.js';
 import { shouldFallbackToSoundcloud } from '../utils/searchFallback.js';
 import { safeEmbedUrl } from '../utils/formatters.js';
 import { queueOptions } from '../utils/queueOptions.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
+import { joinEarly } from '../utils/earlyJoin.js';
 
 export const data = new SlashCommandBuilder()
   .setName('play')
@@ -41,6 +42,7 @@ export async function execute(interaction) {
     guild: interaction.guild,
   });
 
+  const joining = await joinEarly(player, vc, nodeOptions);
   let result;
   let viaSoundcloud = false;
   try {
@@ -48,6 +50,9 @@ export async function execute(interaction) {
       nodeOptions,
       requestedBy: interaction.user,
       searchEngine,
+      afterSearch: joining.afterSearch,
+      // Text plays its best match, so ask YouTube for no more than that
+      requestOptions: isUrl(query) ? undefined : { singleResult: true },
     });
   } catch (error) {
     // /stop (or a disconnect) cancels in-flight searches — not a real failure
@@ -62,6 +67,7 @@ export async function execute(interaction) {
           nodeOptions,
           requestedBy: interaction.user,
           searchEngine: QueryType.SOUNDCLOUD_SEARCH,
+          afterSearch: joining.afterSearch,
         });
         viaSoundcloud = true;
       } catch (retryError) {
@@ -77,6 +83,8 @@ export async function execute(interaction) {
         .followUp({ content: 'Something went wrong with that song. Please try again.' })
         .catch(() => {});
     }
+  } finally {
+    joining.finish(!!result);
   }
 
   // Stopped, or voice never connected, while the song was loading
