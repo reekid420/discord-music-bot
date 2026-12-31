@@ -876,6 +876,27 @@ body {
   text-align: center;
 }
 
+/* ─── Error Message ─── */
+.error-message {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 200;
+  width: max-content;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  transform: translateX(-50%);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none; /* never covers a button */
+}
+
 /* ─── Empty State ─── */
 .empty-state {
   text-align: center;

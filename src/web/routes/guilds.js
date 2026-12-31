@@ -9,6 +9,9 @@ export function guildRoutes(client) {
 
   // GET /api/guilds — list guilds the bot is in
   router.get('/', (req, res) => {
+    // The dashboard starts before the Discord login finishes, and the list is empty until then
+    if (client.isReady?.() === false) return res.status(503).json({ error: 'starting' });
+
     const guilds = client.guilds.cache.map((g) => ({
       id: g.id,
       name: g.name,

@@ -1,4 +1,5 @@
 import { state, $, escapeHtml } from './state.js';
+import { request, showError } from './api.js';
 
 export function renderQueueFromState(tracks) {
   const list = $('#queue-list');
@@ -12,31 +13,36 @@ export function renderQueueFromState(tracks) {
       (t) => `
     <div class="queue-item" data-pos="${t.position}">
       <span class="queue-pos">${t.position}</span>
-      ${t.thumbnail ? `<img class="queue-thumb" src="${t.thumbnail}" alt="">` : '<div class="queue-thumb"></div>'}
+      ${t.thumbnail ? '<img class="queue-thumb" alt="">' : '<div class="queue-thumb"></div>'}
       <div class="queue-info">
         <div class="queue-title">${escapeHtml(t.title)}</div>
-        <div class="queue-artist">${escapeHtml(t.artist || 'Unknown')} • ${t.duration || '?:??'}</div>
+        <div class="queue-artist">${escapeHtml(t.artist || 'Unknown')} • ${escapeHtml(t.duration || '?:??')}</div>
       </div>
-      <span class="queue-duration">${t.requestedBy || ''}</span>
+      <span class="queue-duration">${escapeHtml(t.requestedBy)}</span>
       <button class="queue-remove" data-pos="${t.position}" title="Remove">✕</button>
     </div>
   `
     )
     .join('');
 
+  // Set as a property, so a thumbnail address can never add markup
+  const withThumbnail = tracks.filter((t) => t.thumbnail);
+  list.querySelectorAll('img.queue-thumb').forEach((img, i) => {
+    img.src = withThumbnail[i].thumbnail;
+  });
+
   list.querySelectorAll('.queue-remove').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      await fetch(`/api/queue/${btn.dataset.pos}?guild=${state.currentGuildId}`, {
+    btn.addEventListener('click', () =>
+      request(`/api/queue/${btn.dataset.pos}?guild=${state.currentGuildId}`, {
         method: 'DELETE',
-      });
-    });
+      }).catch(showError)
+    );
   });
 }
 
-$('#queue-shuffle').addEventListener('click', async () => {
-  await fetch('/api/queue/shuffle', {
+$('#queue-shuffle').addEventListener('click', () =>
+  request('/api/queue/shuffle', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guild: state.currentGuildId }),
-  });
-});
+    body: { guild: state.currentGuildId },
+  }).catch(showError)
+);

@@ -11,7 +11,7 @@ import {
   COOKIE_NAME,
   isValidSession,
 } from './middleware/auth.js';
-import { emitPlayerState, serializeQueue } from './helpers.js';
+import { buildPlayerState, emitPlayerState, serializeQueue } from './helpers.js';
 import { playerRoutes } from './routes/player.js';
 import { queueRoutes } from './routes/queue.js';
 import { playlistRoutes } from './routes/playlists.js';
@@ -59,7 +59,9 @@ export function startWebServer(client) {
 
   // Auth routes (no auth required)
   app.post('/api/login', (req, res) => loginRoute(req, res));
-  app.post('/api/logout', (req, res) => logoutRoute(req, res));
+  app.post('/api/logout', (req, res) =>
+    logoutRoute(req, res, (token) => io.in(`session:${token}`).disconnectSockets(true))
+  );
 
   // Protected API routes
   app.use('/api', authMiddleware);
@@ -86,7 +88,8 @@ export function startWebServer(client) {
   io.use((socket, next) => {
     let valid = false;
     try {
-      valid = isValidSession(parseCookies(socket.handshake.headers.cookie)[COOKIE_NAME]);
+      socket.data.session = parseCookies(socket.handshake.headers.cookie)[COOKIE_NAME];
+      valid = isValidSession(socket.data.session);
     } catch (err) {
       console.error('[WS] Handshake check failed:', err.message);
     }
@@ -96,12 +99,22 @@ export function startWebServer(client) {
 
   io.on('connection', (socket) => {
     console.log('[WS] Dashboard client connected');
+    socket.join(`session:${socket.data.session}`); // lets logout find this connection
 
     socket.on('selectGuild', (guildId) => {
       if (typeof guildId !== 'string' || !/^\d+$/.test(guildId)) return;
-      socket.join(`guild:${guildId}`);
-      // Send current state immediately
-      emitPlayerState(client, io, guildId);
+      try {
+        // The session can expire while the connection stays open
+        if (!isValidSession(socket.data.session)) return socket.disconnect(true);
+
+        if (socket.data.guildRoom) socket.leave(socket.data.guildRoom);
+        socket.data.guildRoom = `guild:${guildId}`;
+        socket.join(socket.data.guildRoom);
+        // Only the page that asked needs the current state
+        socket.emit('playerState', buildPlayerState(client, guildId));
+      } catch (err) {
+        console.error('[WS] Could not select a server:', err); // a throw here would stop the bot
+      }
     });
 
     socket.on('disconnect', () => {
