@@ -74,7 +74,7 @@ export async function execute(interaction) {
     if (!result) {
       console.error('[Play]', error);
       return interaction
-        .followUp({ content: `❌ Could not play: ${error.message}` })
+        .followUp({ content: 'Something went wrong with that song. Please try again.' })
         .catch(() => {});
     }
   }
