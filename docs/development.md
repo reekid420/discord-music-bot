@@ -17,7 +17,7 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 
 ## What the tests cover
 
-`npm test` runs 511 tests: 475 in Vitest and 36 in plain Node.
+`npm test` runs 551 tests: 515 in Vitest and 36 in plain Node.
 
 | Files in `test/` | Cover |
 | --- | --- |
@@ -32,13 +32,14 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 | `autoLeave`, `events` | Leaving an empty channel, replies that Discord refuses |
 | `queueSnapshot`, `savedTracks` | Saved queues, `/replay` and `/playlist play` |
 | `voiceClaim`, `play` | Requests from another voice channel, and what `/play` says after an error |
+| `spotifyLinks` | Addresses of the tracks of a Spotify playlist or album, in the saved queue, `/queue` and imports |
 | `speed` | Kept lookups, preparing the next track, joining early |
 | `webFile`, `webFilePlayer` | Files from other websites, with real files on a local server |
 | `extractors`, `streaming`, `ytdlp`, `ytdlpTimeout`, `extract` | YouTube, TikTok and `/extract`, with a fake yt-dlp |
 | `voteSkip`, `voteExpiry`, `permissions` | Votes and the DJ check |
 | `db`, `formatters`, `safeEmbedUrl`, `urlHelpers`, `searchFallback`, `lyrics` | The database and small helpers |
 
-Not covered: real playback, a real Discord connection, and the page in a browser. `/skip`, `/voteskip`, `/stop`, `/queue`, `/nowplaying` and `/lyrics` are only loaded, not run. `/play` and `src/web/routes/player.js` are only partly covered.
+Not covered: real playback, a real Discord connection, and the page in a browser. `/skip`, `/voteskip`, `/stop`, `/nowplaying` and `/lyrics` are only loaded, not run. `/play` and `src/web/routes/player.js` are only partly covered.
 
 ### Helpers for new tests
 

@@ -3,15 +3,6 @@ import { importPlaylistTracks } from '../../db/database.js';
 export const MAX_IMPORT = 200;
 
 /**
- * The link to save for a track. Without an API key, the Spotify extractor gives the tracks of a
- * playlist or album an address that opens nothing. The real id is only in its source data.
- */
-function savedLink(track) {
-  const id = track.metadata?.source?.uri?.match(/^spotify:track:(\w+)$/)?.[1];
-  return id ? `https://open.spotify.com/track/${id}` : track.url;
-}
-
-/**
  * Save what a link opened: every track of a playlist or album, up to MAX_IMPORT, or else the
  * best match. Links that the saved playlist already has are skipped.
  * @param {number} playlistId
@@ -23,7 +14,7 @@ export function importSearchResult(playlistId, result) {
   const found = result.playlist ? result.tracks : result.tracks.slice(0, 1);
   const taken = found.slice(0, MAX_IMPORT).map((track) => ({
     title: track.title,
-    url: savedLink(track),
+    url: track.url,
     durationMS: track.durationMS,
     thumbnail: track.thumbnail,
   }));

@@ -58,7 +58,7 @@ The dashboard is up before the login finishes. Until then the server list answer
 
 The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it. `WebFileExtractor` has the lowest priority, so it is always tried last.
 
-1. The defaults from `@discord-player/extractor`, without its extractor for files
+1. The defaults from `@discord-player/extractor`, without its extractor for files. `SpotifyLinkExtractor` takes the place of the Spotify one and corrects its addresses
 2. `WebFileExtractor`
 3. `TikTokExtractor`
 4. `YoutubeDlpExtractor`

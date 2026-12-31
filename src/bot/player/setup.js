@@ -1,5 +1,10 @@
 import { Player } from 'discord-player';
-import { AttachmentExtractor, DefaultExtractors } from '@discord-player/extractor';
+import {
+  AttachmentExtractor,
+  DefaultExtractors,
+  SpotifyExtractor,
+} from '@discord-player/extractor';
+import { SpotifyLinkExtractor } from './SpotifyLinkExtractor.js';
 import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
 import { YoutubeDlpExtractor } from './YoutubeDlpExtractor.js';
@@ -37,7 +42,11 @@ export async function setupPlayer(client) {
   });
 
   // Register default extractors (SoundCloud, Spotify bridge, etc.)
-  await player.extractors.loadMulti(DefaultExtractors.filter((ext) => ext !== AttachmentExtractor));
+  await player.extractors.loadMulti(
+    DefaultExtractors.filter((ext) => ext !== AttachmentExtractor).map((ext) =>
+      ext === SpotifyExtractor ? SpotifyLinkExtractor : ext
+    )
+  );
 
   // Uploads, and links to files, which are verified before they play
   await player.extractors.register(WebFileExtractor, {});

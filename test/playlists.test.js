@@ -257,26 +257,6 @@ describe('importing a playlist', () => {
       });
       expect(titlesOf(playlist)).toEqual(['Match']);
     });
-
-    // Without an API key, Spotify's playlist tracks get an address that opens nothing
-    it('saves Spotify links that can be opened again', async () => {
-      const playlist = createPlaylist('me', `Spotify ${from}`, '1');
-      const track = (title, uid, id) =>
-        fakeTrack(title, {
-          url: `https://open.spotify.com/tracks/${uid}`,
-          metadata: { source: { uid, uri: `spotify:track:${id}` }, bridge: null },
-        });
-      const tracks = [
-        track('One', 'aa', '1BxfuPKGuaTgP7aM0Bbdwr'),
-        track('Again', 'bb', '1BxfuPKGuaTgP7aM0Bbdwr'),
-        track('Two', 'cc', '43rA71bccXFGD4C8GOpIlN'),
-      ];
-      await add(playlist, ALBUM, { tracks, playlist: { title: 'Album' } });
-      expect(getPlaylistTracks(playlist.id).map((t) => [t.title, t.url])).toEqual([
-        ['One', 'https://open.spotify.com/track/1BxfuPKGuaTgP7aM0Bbdwr'],
-        ['Two', 'https://open.spotify.com/track/43rA71bccXFGD4C8GOpIlN'],
-      ]);
-    });
   });
 
   it('skips links it already has, from the dashboard', async () => {
