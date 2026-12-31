@@ -10,6 +10,7 @@ import {
   logoutRoute,
   COOKIE_NAME,
   isValidSession,
+  sessionEndsAt,
 } from './middleware/auth.js';
 import { buildPlayerState, emitPlayerState, serializeQueue } from './helpers.js';
 import { playerRoutes } from './routes/player.js';
@@ -72,17 +73,16 @@ export function startWebServer(client) {
   app.use('/api/settings', settingsRoutes(client));
   app.use('/api/guilds', guildRoutes(client));
 
-  // SPA fallback
   // Everything else under /api. Behind the session check, so strangers cannot tell routes apart
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
+  // SPA fallback
   app.get('/{*path}', (req, res) => {
     res.sendFile(join(__dirname, 'public', 'index.html'));
   });
 
   // ─── Central error handler (never leaks internals) ───
   app.use((err, req, res, _next) => {
-    console.error('[Web] Unhandled error:', err);
     // Not logged: the error carries the body, which can hold a password
     if (err?.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Invalid JSON' });
@@ -91,26 +91,30 @@ export function startWebServer(client) {
       return res.status(413).json({ error: 'Request too large' });
     }
 
+    console.error('[Web] Unhandled error:', err);
     if (res.headersSent) return;
     res.status(500).json({ error: 'Internal server error' });
   });
 
   // ─── Socket.io (authenticated) ───
   io.use((socket, next) => {
-    let valid = false;
     try {
       socket.data.session = parseCookies(socket.handshake.headers.cookie)[COOKIE_NAME];
-      valid = isValidSession(socket.data.session);
+      socket.data.endsAt = sessionEndsAt(socket.data.session);
     } catch (err) {
       console.error('[WS] Handshake check failed:', err.message);
     }
-    if (valid) return next();
+    if (socket.data.endsAt) return next();
     next(new Error('unauthorized'));
   });
 
   io.on('connection', (socket) => {
     console.log('[WS] Dashboard client connected');
     socket.join(`session:${socket.data.session}`); // lets logout find this connection
+
+    // Updates are pushed without a request, so nothing else would notice that the session ended
+    const expiry = setTimeout(() => socket.disconnect(true), socket.data.endsAt - Date.now());
+    expiry.unref();
 
     socket.on('selectGuild', (guildId) => {
       if (typeof guildId !== 'string' || !/^\d+$/.test(guildId)) return;
@@ -129,6 +133,7 @@ export function startWebServer(client) {
     });
 
     socket.on('disconnect', () => {
+      clearTimeout(expiry);
       console.log('[WS] Dashboard client disconnected');
     });
   });

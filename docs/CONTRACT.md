@@ -50,7 +50,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 
 `POST /api/login` checks the password and sets the cookie `miyabi_session`. The cookie is `httpOnly` and `sameSite=lax`, and lasts 24 hours. It is `secure` only when `DASHBOARD_SECURE_COOKIES=1`. Sessions are in the `sessions` table.
 
-After 10 failed logins from one address within 15 minutes, login answers 429 with a `Retry-After` header. It always says 900 seconds.
+After 10 failed logins from one address within 15 minutes, login answers 429 with a `Retry-After` header. It says how many seconds are left.
 
 Logging out also closes the live connections of that session.
 
@@ -172,7 +172,7 @@ If one value is wrong, nothing is saved.
 
 ## Socket.io events
 
-The handshake checks the same session cookie and fails with `unauthorized` without it. Each server has a room called `guild:<id>`.
+The handshake checks the same session cookie and fails with `unauthorized` without it. The server closes the connection when the session expires. Each server has a room called `guild:<id>`.
 
 | Event | Direction | Data | When |
 | --- | --- | --- | --- |

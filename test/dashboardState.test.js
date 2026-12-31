@@ -181,3 +181,17 @@ describe('searching for a playlist track', () => {
     expect(client.player.search).toHaveBeenLastCalledWith(query, { searchEngine });
   });
 });
+
+describe('a session that expires while the page is open', () => {
+  it('ends its live connection by itself, and no other', async () => {
+    const endsAt = Math.floor(Date.now() / 1000) + 2;
+    createSession('ending-soon', endsAt);
+    const staying = await connect();
+    const ending = await connect(`${COOKIE_NAME}=ending-soon`);
+    expect(ending.socket.connected).toBe(true);
+
+    await once(ending.socket, 'disconnect');
+    expect(Date.now()).toBeGreaterThanOrEqual(endsAt * 1000 - 5);
+    expect(staying.socket.connected).toBe(true);
+  });
+});
