@@ -1,0 +1,82 @@
+# Project rules
+
+These rules apply to everyone working on DJ Miyabi, people and AI agents alike.
+
+## Ask first
+
+Ask the owner before you add a feature or change something users can see. Bug fixes do not need a question. He decided this on December 31, 2026.
+
+If a fix could reasonably work in two ways that users would notice, ask which one he wants.
+
+## Get approval first
+
+| Action | Approval |
+| --- | --- |
+| Fix a bug | Not needed |
+| Push a fix that passes the checks to GitHub | Not needed |
+| Add a feature or make a visible change | Ask first |
+| Restart, update or change the live bot | Ask every time |
+| Register slash commands | Ask every time, because it changes what real servers see |
+
+When a lead agent is running the work, only the lead pushes and deploys.
+
+## Keep the documents current
+
+Update the documents in the same change as the code:
+
+- [CONTRACT.md](CONTRACT.md) for a route, event, table, environment variable or command permission
+- the document in `docs/` for the topic
+- [known-issues.md](known-issues.md) when you fix or find a bug
+- [CHANGELOG.md](../CHANGELOG.md), under Unreleased
+- [HANDOFF.md](HANDOFF.md) when the state or the next steps change
+- [README.md](../README.md) if the overview, layout or links changed
+
+Write only what you can support. Read numbers from the code, and mark anything untested as untested.
+
+## Keep private things out
+
+The GitHub repo is public. These never go into a commit:
+
+- `.env`, cookie files, the database, uploads and logs
+- IP addresses, server names or how to reach the production host
+- security holes that are not fixed yet; tell the owner or the lead agent directly
+
+## One worktree per agent
+
+Each agent works in its own worktree on its own branch. Leave the owner's checkout alone. [Development](development.md#worktrees) has the commands.
+
+## Checks that must pass
+
+Before every commit:
+
+1. `npm run lint`
+2. `npm test`
+3. The [smoke test](development.md#smoke-test), if you touched imports, a command or a route
+
+After an approved deploy that changes commands, look for `[Commands] Loaded: /<name>` in the log.
+
+## Code conventions
+
+- The project is ES modules with no build step. That includes the dashboard in `src/web/public/js/`.
+- A route file exports a function that takes the client and returns a router. Shared web code goes in `src/web/helpers.js`. Never import from `server.js`, which would make a cycle.
+- Turn tracks into plain objects with `serializeTrack` in `src/bot/utils/trackDto.js`. Do not build them by hand.
+- Reach the database through the helpers in `src/db/database.js`. Add one if it is missing.
+- Put schema changes in `src/db/schema.sql`. It runs at every start, but it only creates what is missing. A new column on an existing table needs its own migration step.
+- Never show a raw `err.message` to a user. Log it instead. Four places still break this rule, listed in [known issues](known-issues.md#playback-and-commands).
+- The dashboard password comes only from `DASHBOARD_PASSWORD`, and the bot refuses to start without it. New endpoints go behind `authMiddleware`. The Socket.io handshake checks the session too. Keep both.
+- For a private reply, use `flags: MessageFlags.Ephemeral`. `ephemeral: true` is deprecated.
+- Build paths with `path.join()` or `path.resolve()`.
+
+## Traps
+
+Each of these broke the live bot once. [Debugging history](debugging-2026-08.md) has the details.
+
+- **yt-dlp option names.** `youtube-dl-exec` turns camelCase into dashed flags. `cookies` becomes `--cookies` and works. `cookieFile` becomes `--cookie-file`, which does not exist, and then every call fails. Check new options against `yt-dlp --help`.
+- **YouTube limits.** Without `YOUTUBE_COOKIES_FILE`, YouTube can block the bot for up to an hour. Everything then fails with "This content isn't available, try again later".
+- **ffmpeg.** Use the one from the Linux distribution. The `ffmpeg-static` build crashed on YouTube streams, and the bot looked like it was playing in silence. It is still installed as a dependency of `@discordjs/voice`. [Architecture](architecture.md#ffmpeg) says which copy is used where.
+- **Thumbnails.** YouTube sends some addresses without `https:`, and Discord rejects those. Pass them through `safeEmbedUrl()`.
+- **Slash commands.** A new or changed command does not reach Discord until `node src/bot/deploy-commands.js` runs.
+
+## AI models
+
+Subagents run on Opus 5.6. Use GPT-6.3 Astra only when the work really needs it.
