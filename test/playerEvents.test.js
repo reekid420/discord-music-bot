@@ -13,12 +13,14 @@ vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: vi.fn() }));
 vi.mock('../src/bot/utils/queuePersist.js', () => ({
   captureQueueSnapshot: vi.fn(),
   clearQueueSnapshot: vi.fn(),
+  savePlayingQueues: vi.fn(),
 }));
 vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => ({ auto_leave_s: 0 }) }));
 
 const { setupPlayer } = await import('../src/bot/player/setup.js');
-const { captureQueueSnapshot, clearQueueSnapshot } =
+const { captureQueueSnapshot, clearQueueSnapshot, savePlayingQueues } =
   await import('../src/bot/utils/queuePersist.js');
+const { serializeTrack } = await import('../src/bot/utils/trackDto.js');
 const { castVote, clearVotes, getVoteState } = await import('../src/bot/utils/voteSkip.js');
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -40,6 +42,7 @@ beforeEach(async () => {
     repeatMode: 0,
     setRepeatMode: vi.fn(),
     tracks: { store: [] },
+    isPlaying: () => true,
     node: { streamTime: 0, playbackTime: 0, isPaused: () => false },
     delete: vi.fn(),
   };
@@ -60,6 +63,31 @@ it('clears votes when a track starts, even the same track again', () => {
   vote();
   events.emit('playerStart', queue, track);
   expect(getVoteState('guild')).toBeNull();
+});
+
+it('sends the same track object as every other update when a track starts', () => {
+  const started = vi.fn();
+  client.on('playerTrackStart', started);
+  const full = {
+    ...track,
+    author: 'Artist',
+    duration: '3:20',
+    thumbnail: 'https://example.com/a.jpg',
+    url: 'https://example.com/a',
+    requestedBy: { tag: 'user#0' },
+  };
+  events.emit('playerStart', queue, full);
+  expect(started).toHaveBeenCalledExactlyOnceWith('guild', serializeTrack(full), queue);
+  // What the page reads from it
+  expect(started.mock.calls[0][1]).toMatchObject({
+    title: 'Song',
+    artist: 'Artist',
+    duration: '3:20',
+    durationMs: 200_000,
+    thumbnail: full.thumbnail,
+    url: full.url,
+    requestedBy: 'user#0',
+  });
 });
 
 it('reports a deleted queue as disconnected and clears its votes', () => {
@@ -118,4 +146,17 @@ describe('player errors', () => {
     events.emit('error', queue, new Error('decode'));
     expect(queue.delete).not.toHaveBeenCalled();
   });
+});
+
+it('saves playing queues every 15 seconds', async () => {
+  vi.useFakeTimers();
+  try {
+    const player = await setupPlayer(client);
+    vi.advanceTimersByTime(14_999);
+    expect(savePlayingQueues).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(15_001);
+    expect(savePlayingQueues.mock.calls).toEqual([[player], [player]]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

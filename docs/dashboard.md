@@ -7,12 +7,15 @@ The dashboard is a web page served by the bot, on port 3000 unless `DASHBOARD_PO
 There is one shared password, `DASHBOARD_PASSWORD`. A sign-in lasts 24 hours. The login form and the dashboard are the same page, so the address does not change.
 
 - Everyone who signs in can control every server the bot is in. Keep the dashboard on a private network.
-- After 10 wrong tries within 15 minutes you have to wait. The page still says "Invalid password" then.
+- After 10 wrong tries within 15 minutes you have to wait. The page says so.
+- When the sign-in ends, the login form comes back.
 - Behind HTTPS, set `DASHBOARD_SECURE_COOKIES=1`.
 
 ## Choosing a server
 
 The list at the top has every server the bot is in. Now Playing, Queue and Settings follow the chosen server. Playlists and uploads are shared by all of them.
+
+The browser remembers the server you chose. While the bot is starting, the page waits and tries again every 3 seconds.
 
 ## Views
 
@@ -21,7 +24,7 @@ Up to 768 pixels wide, the five views are in a bar at the bottom. While somethin
 ### Now Playing
 
 - Cover, title and artist
-- A progress bar you can click or drag. With the keyboard, the arrow keys move 5 seconds, and Home and End jump to the start and end
+- A progress bar you can click or drag, also by touch. A livestream shows "Live" and cannot be moved. With the keyboard, the arrow keys move 5 seconds, and Home and End jump to the start and end
 - Back and forward 10 seconds
 - Play or pause, skip, stop, loop mode and volume
 
@@ -34,7 +37,7 @@ Shows position, title, artist, length and who asked for it. You can remove a tra
 Each card shows the name, the number of tracks and whether it is public. Open one to:
 
 - add a song by name or link
-- import a YouTube playlist
+- import a YouTube playlist; links already in it are skipped
 - remove tracks
 - play all of it
 - delete it
@@ -53,7 +56,13 @@ DJ role, vote-skip threshold, auto-leave time and default volume. Nothing change
 
 ## Live updates
 
-The page gets [Socket.io events](CONTRACT.md#socketio-events) for the chosen server. While music plays, it also asks for the full state every 10 seconds, because the events carry no progress. Some slash commands send no event. [Known issues](known-issues.md#dashboard) lists what can look out of date.
+The page gets [Socket.io events](CONTRACT.md#socketio-events) for the chosen server. Slash commands and buttons both send them. The page also asks for the full state when a track starts and every 10 seconds while music plays.
+
+After a lost connection, the page connects again and picks the same server.
+
+## When something fails
+
+A small message at the bottom of the page says what went wrong. It goes away after 6 seconds. A failed upload says so below the upload box.
 
 ## Code
 

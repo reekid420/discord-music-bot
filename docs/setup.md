@@ -20,10 +20,10 @@ The commands work in bash and fish.
 
 ## 3. Install what it needs
 
-- Node.js 22 or newer
-- pnpm
+- Node.js 22.18 or newer
+- pnpm 11 or newer
 - ffmpeg from your Linux distribution, on `PATH`
-- Python 3.9 or newer, which yt-dlp needs
+- Python 3.11 or newer as `python3`, which yt-dlp needs. Without it the package install stops
 
 Then:
 
@@ -33,7 +33,7 @@ cd discord-music-bot
 pnpm install --frozen-lockfile
 ```
 
-Check with `node --version` and `ffmpeg -version`.
+Check with `node --version`, `python3 --version` and `ffmpeg -version`.
 
 ## 4. Fill in the settings
 

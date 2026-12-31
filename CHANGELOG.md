@@ -4,19 +4,48 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 
 ## [Unreleased]
 
+### Changed
+
+- On phones, the dashboard has its views in a bar at the bottom, with the current track above it. Buttons are larger, and long names no longer push them off the screen.
+
+## [Reliable playback and dashboard] - 2026-12-31
+
+This is the version on the production host.
+
 ### Added
 
+- If a track fails, the bot tries it once more. Then it says so in the channel and goes on.
+- The bot says so when it cannot connect to the voice channel. `/play` works again right after.
+- The dashboard shows a message when something fails.
+- The dashboard remembers the chosen server and waits while the bot is starting.
+- The dashboard shows "Live" for a livestream.
 - Documents for picking up work: `AGENTS.md` as a short entry point, a [handoff](docs/HANDOFF.md), [project rules](docs/project-rules.md), a [code contract](docs/CONTRACT.md), [development](docs/development.md), [known issues](docs/known-issues.md) and this changelog.
 
 ### Changed
 
-- On phones, the dashboard has its views in a bar at the bottom, with the current track above it. Buttons are larger, and long names no longer push them off the screen.
+- DJs reach the private playlists of their own server.
+- Importing a playlist skips tracks that are already in it and says how many.
+- `/playlist list` and `/playlist view` shorten a list that is too long for one message.
+- The dashboard refuses settings that are out of range.
+- Searching gives up after 30 seconds, and a YouTube playlist after 90.
+- The bot needs Node 22.18 and Python 3.11 or newer. Most packages are updated.
 - The files in `docs/` have lowercase names and match the code again.
 - `docs/CHANGELOG-2026-08.md` is now [docs/debugging-2026-08.md](docs/debugging-2026-08.md).
 
-## [Failed replies and links] - 2026-12-31
+### Fixed
 
-This is the version on the production host.
+- YouTube videos with an ad could fail to start.
+- Skipping did nothing while the music was paused or loading.
+- Auto-leave did not follow the server's setting. 0 now means never, and it also works after the bot is moved.
+- Seeking in the dashboard stopped working after pause, loop or volume. It now works by touch too.
+- The dashboard could show an old state after a slash command, a lost connection or a change of server.
+- Removing a track that was queued twice could remove the wrong one.
+- Auto-leave 0 was shown as 300 in the dashboard and saved that way.
+- After too many wrong passwords the dashboard said "Invalid password". It now says to wait.
+- Uploads with accents in the name kept a broken name.
+- YouTube Music and mobile playlist links were not imported as playlists.
+
+## [Failed replies and links] - 2026-12-31
 
 ### Changed
 

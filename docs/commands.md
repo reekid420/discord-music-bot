@@ -4,6 +4,8 @@ What the 17 slash commands do. [CONTRACT](CONTRACT.md#slash-commands) has the ta
 
 ## Playing music
 
+If a track fails, the bot tries it once more. Then it skips it and says so in the channel where the music was started.
+
 ### /play
 
 Give it a link or some words. It joins your voice channel and starts, or adds to the queue.
@@ -38,7 +40,7 @@ Finds lyrics on [lrclib.net](https://lrclib.net) for the current track or for th
 
 ### /skip
 
-A DJ skips at once. For everyone else it counts as a vote.
+A DJ skips at once. For everyone else it counts as a vote. It also works while the music is paused or loading.
 
 ### /voteskip
 
@@ -49,7 +51,7 @@ Adds your vote.
 - You can vote once.
 - If someone leaves, their vote goes and the number needed is worked out again. That alone can cause the skip.
 - A vote ends after 60 seconds.
-- Votes for the previous track do not count for the next one.
+- All votes are cleared when a track starts.
 
 ## Managing the queue
 
@@ -69,14 +71,16 @@ Adds your vote.
 | Command | What it does | On which playlists |
 | --- | --- | --- |
 | `/playlist create <name>` | Makes an empty playlist. A name has at most 50 characters | |
-| `/playlist add <name> [query]` | Adds the current track, a search result or a whole YouTube playlist | Yours. DJs: any |
-| `/playlist play <name>` | Adds all its tracks to the queue | Yours, then public ones. DJs: any |
-| `/playlist view <name>` | Shows its track titles | Yours, then public ones. DJs: any |
-| `/playlist list` | Lists playlists with their number of tracks | Yours. DJs: all |
+| `/playlist add <name> [query]` | Adds the current track, a search result or a whole YouTube playlist | Yours. DJs: also those made in this server |
+| `/playlist play <name>` | Adds all its tracks to the queue | Yours, then public ones. DJs: also private ones made in this server |
+| `/playlist view <name>` | Shows its track titles | Yours, then public ones. DJs: also private ones made in this server |
+| `/playlist list` | Lists playlists with their number of tracks | Yours. DJs: also public ones and those made in this server |
 | `/playlist share <name>` | Switches it between private and public | Yours |
 | `/playlist delete <name>` | Deletes it | Yours |
 
-A public playlist can be used in every server the bot is in. Playlists made in the dashboard are always public.
+A public playlist can be used in every server the bot is in. A long list or playlist ends with "and N more".
+
+Importing a YouTube playlist skips links that are already in yours. The reply says how many. Playlists made in the dashboard are always public.
 
 ## Downloading
 
@@ -98,7 +102,7 @@ Downloads a track and sends you the file in a private message. Without `url` it 
 | --- | --- | --- |
 | DJ Role (`dj_role`) | A role mention, a role id or `none` | none |
 | Vote-skip Threshold (`vote_threshold`) | 1 to 100 percent | 51 |
-| Auto-leave Timeout (`auto_leave`) | 0 to 3600 seconds. See the [limit](architecture.md#leaving-an-empty-channel) | 300 |
+| Auto-leave Timeout (`auto_leave`) | 0 to 3600 seconds. 0 means never | 300 |
 | Default Volume (`default_volume`) | 1 to 100, for new queues | 80 |
 
 For example, `/settings key:DJ Role value:@DJ`.
