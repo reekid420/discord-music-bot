@@ -1,11 +1,11 @@
 import { state, $, escapeHtml, isYouTubePlaylistUrl } from './state.js';
+import { request, showError } from './api.js';
 
 export async function loadPlaylists() {
   try {
-    const res = await fetch('/api/playlists');
-    renderPlaylists(await res.json());
+    renderPlaylists(await request('/api/playlists'));
   } catch (err) {
-    console.error('Failed to load playlists:', err);
+    showError(err);
   }
 }
 
@@ -35,8 +35,8 @@ function renderPlaylists(playlists) {
 async function openPlaylistDetail(id) {
   state.currentPlaylistId = id;
   try {
-    const res = await fetch(`/api/playlists/${id}`);
-    const data = await res.json();
+    const data = await request(`/api/playlists/${id}`);
+    if (id !== state.currentPlaylistId) return; // the user went back or opened another
 
     $('#playlist-detail-name').textContent = data.name;
     $('#playlists-grid').hidden = true;
@@ -45,8 +45,13 @@ async function openPlaylistDetail(id) {
 
     renderPlaylistTracks(data.tracks || []);
   } catch (err) {
-    console.error('Failed to load playlist:', err);
+    showError(err);
   }
+}
+
+/** Load a changed playlist again, if it is still the open one. */
+function refreshPlaylist(id) {
+  if (id === state.currentPlaylistId) openPlaylistDetail(id);
 }
 
 function renderPlaylistTracks(tracks) {
@@ -70,15 +75,21 @@ function renderPlaylistTracks(tracks) {
 
   list.querySelectorAll('.playlist-track-remove').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await fetch(`/api/playlists/${state.currentPlaylistId}/tracks/${btn.dataset.id}`, {
-        method: 'DELETE',
-      });
-      openPlaylistDetail(state.currentPlaylistId);
+      const playlistId = state.currentPlaylistId;
+      try {
+        await request(`/api/playlists/${playlistId}/tracks/${btn.dataset.id}`, {
+          method: 'DELETE',
+        });
+        refreshPlaylist(playlistId);
+      } catch (err) {
+        showError(err);
+      }
     });
   });
 }
 
 $('#playlist-back-btn').addEventListener('click', () => {
+  state.currentPlaylistId = null;
   $('#playlist-detail').hidden = true;
   $('#playlists-grid').hidden = false;
   $('#playlist-create-btn').hidden = false;
@@ -91,17 +102,20 @@ $('#playlist-enqueue-btn').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = '⏳ Loading...';
   try {
-    await fetch(`/api/playlists/${state.currentPlaylistId}/play`, {
+    const { added, total } = await request(`/api/playlists/${state.currentPlaylistId}/play`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guild: state.currentGuildId }),
+      body: { guild: state.currentGuildId },
     });
+    if (added === 0) throw new Error('None of the tracks could be played.');
+    if (added < total)
+      showError(new Error(`${total - added} of ${total} tracks could not be added.`));
     btn.textContent = '✅ Enqueued!';
     setTimeout(() => {
       btn.textContent = '▶ Play All';
       btn.disabled = false;
     }, 2000);
   } catch (err) {
+    showError(err);
     btn.textContent = '❌ Failed';
     setTimeout(() => {
       btn.textContent = '▶ Play All';
@@ -113,8 +127,12 @@ $('#playlist-enqueue-btn').addEventListener('click', async () => {
 $('#playlist-delete-btn').addEventListener('click', async () => {
   if (!state.currentPlaylistId) return;
   if (!confirm('Delete this playlist?')) return;
-  await fetch(`/api/playlists/${state.currentPlaylistId}`, { method: 'DELETE' });
-  $('#playlist-back-btn').click();
+  try {
+    await request(`/api/playlists/${state.currentPlaylistId}`, { method: 'DELETE' });
+    $('#playlist-back-btn').click();
+  } catch (err) {
+    showError(err);
+  }
 });
 
 // ─── Add song / bulk import ───
@@ -125,7 +143,8 @@ $('#playlist-delete-btn').addEventListener('click', async () => {
 
   async function submit() {
     const query = input.value.trim();
-    if (!query || !state.currentPlaylistId) return;
+    const playlistId = state.currentPlaylistId;
+    if (!query || !playlistId) return;
 
     const originalText = btn.textContent;
     btn.disabled = true;
@@ -134,19 +153,16 @@ $('#playlist-delete-btn').addEventListener('click', async () => {
     try {
       // YouTube playlist URL → bulk import
       if (isYouTubePlaylistUrl(query)) {
-        const importRes = await fetch(`/api/playlists/${state.currentPlaylistId}/import`, {
+        const data = await request(`/api/playlists/${playlistId}/import`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: query }),
+          body: { url: query },
         });
-        const data = await importRes.json();
-        if (!importRes.ok) throw new Error(data.error || 'Import failed');
 
         const label = data.playlistTitle ? `"${data.playlistTitle}"` : 'playlist';
         btn.textContent = `✅ ${data.added} tracks`;
         btn.title = `Imported ${data.added} of ${data.total} tracks from ${label}`;
         input.value = '';
-        openPlaylistDetail(state.currentPlaylistId);
+        refreshPlaylist(playlistId);
         setTimeout(() => {
           btn.textContent = originalText;
           btn.disabled = false;
@@ -156,38 +172,33 @@ $('#playlist-delete-btn').addEventListener('click', async () => {
       }
 
       // Single track search
-      const searchRes = await fetch(`/api/player/search?query=${encodeURIComponent(query)}`);
-      if (!searchRes.ok) throw new Error('Search failed');
-      const { tracks } = await searchRes.json();
+      const { tracks } = await request(`/api/player/search?query=${encodeURIComponent(query)}`);
       if (!tracks || !tracks.length) throw new Error('No results found');
 
       const track = tracks[0];
-      const addRes = await fetch(`/api/playlists/${state.currentPlaylistId}/tracks`, {
+      await request(`/api/playlists/${playlistId}/tracks`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           title: track.title,
           url: track.url,
           duration_ms: track.durationMs,
           thumbnail: track.thumbnail,
-        }),
+        },
       });
-      if (!addRes.ok) throw new Error('Failed to add track');
 
       btn.textContent = '✅';
       input.value = '';
-      openPlaylistDetail(state.currentPlaylistId);
+      refreshPlaylist(playlistId);
       setTimeout(() => {
         btn.textContent = originalText;
         btn.disabled = false;
       }, 2000);
     } catch (err) {
+      showError(err);
       btn.textContent = '❌';
-      btn.title = err.message;
       setTimeout(() => {
         btn.textContent = originalText;
         btn.disabled = false;
-        btn.title = '';
       }, 3000);
     }
   }
@@ -214,21 +225,20 @@ $('#playlist-save-btn').addEventListener('click', async () => {
   if (!name) return;
 
   try {
-    await fetch('/api/playlists', {
+    await request('/api/playlists', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       // is_public=true so Discord slash commands can discover web-created playlists
-      body: JSON.stringify({
+      body: {
         name,
         ownerId: 'dashboard',
         guildId: state.currentGuildId,
         is_public: true,
-      }),
+      },
     });
     $('#playlist-create-form').hidden = true;
     $('#playlist-name-input').value = '';
     loadPlaylists();
   } catch (err) {
-    console.error('Failed to create playlist:', err);
+    showError(err);
   }
 });

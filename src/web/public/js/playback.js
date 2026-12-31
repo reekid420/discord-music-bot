@@ -1,34 +1,19 @@
 import { state, $ } from './state.js';
+import { request, showError } from './api.js';
 
 /**
  * Play a search query / URL through the bot.
  * @param {string} query
- * @returns {{ success: boolean, title?, isPlaylist?, trackCount?, error? }}
+ * @returns {Promise<{ track: string, isPlaylist: boolean, trackCount?: number }>}
  */
-export async function playQuery(query) {
-  if (!query || !query.trim()) return { success: false, error: 'Empty query' };
+async function playQuery(query) {
   if (!state.currentGuildId) {
-    alert('Select a server first using the dropdown at the top.');
-    return { success: false, error: 'No server selected' };
+    throw new Error('Select a server first using the dropdown at the top.');
   }
-
-  try {
-    const res = await fetch('/api/player/play', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guild: state.currentGuildId, query: query.trim() }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Unknown error');
-    return {
-      success: true,
-      title: data.track,
-      isPlaylist: data.isPlaylist,
-      trackCount: data.trackCount,
-    };
-  } catch (err) {
-    return { success: false, error: err.message };
-  }
+  return request('/api/player/play', {
+    method: 'POST',
+    body: { guild: state.currentGuildId, query },
+  });
 }
 
 /** Wire a search input + button pair to playQuery(). */
@@ -46,9 +31,8 @@ export function setupSearchBar(inputId, btnId) {
     btn.disabled = true;
     btn.textContent = '⏳';
 
-    const result = await playQuery(query);
-
-    if (result?.success) {
+    try {
+      const result = await playQuery(query);
       btn.textContent =
         result.isPlaylist && result.trackCount ? `✅ ${result.trackCount} tracks` : '✅';
       input.value = '';
@@ -56,13 +40,12 @@ export function setupSearchBar(inputId, btnId) {
         btn.textContent = originalText;
         btn.disabled = false;
       }, 2500);
-    } else {
+    } catch (err) {
+      showError(err);
       btn.textContent = '❌';
-      btn.title = result?.error || 'Failed';
       setTimeout(() => {
         btn.textContent = originalText;
         btn.disabled = false;
-        btn.title = '';
       }, 3000);
     }
   }

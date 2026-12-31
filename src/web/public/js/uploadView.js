@@ -1,11 +1,11 @@
 import { state, $, escapeHtml } from './state.js';
+import { request, failedResponse, showError } from './api.js';
 
 export async function loadUploadedFiles() {
   try {
-    const res = await fetch('/api/upload');
-    renderUploadedFiles(await res.json());
+    renderUploadedFiles(await request('/api/upload'));
   } catch (err) {
-    console.error('Failed to load files:', err);
+    showError(err);
   }
 }
 
@@ -39,22 +39,25 @@ function renderUploadedFiles(files) {
 }
 
 async function playUploadedFile(id) {
-  if (!state.currentGuildId) return alert('Select a guild first');
+  if (!state.currentGuildId) return showError(new Error('Select a server first.'));
   try {
-    await fetch(`/api/upload/${id}/play`, {
+    await request(`/api/upload/${id}/play`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guild: state.currentGuildId }),
+      body: { guild: state.currentGuildId },
     });
   } catch (err) {
-    console.error('Failed to play file:', err);
+    showError(err);
   }
 }
 
 async function deleteUploadedFile(id) {
   if (!confirm('Delete this file?')) return;
-  await fetch(`/api/upload/${id}`, { method: 'DELETE' });
-  loadUploadedFiles();
+  try {
+    await request(`/api/upload/${id}`, { method: 'DELETE' });
+    loadUploadedFiles();
+  } catch (err) {
+    showError(err);
+  }
 }
 
 const dropzone = $('#upload-dropzone');
@@ -80,6 +83,7 @@ dropzone.addEventListener('drop', (e) => {
 
 fileInput.addEventListener('change', () => {
   if (fileInput.files.length) uploadFile(fileInput.files[0]);
+  fileInput.value = ''; // so choosing the same file again counts as a change
 });
 
 async function uploadFile(file) {
@@ -113,13 +117,13 @@ async function uploadFile(file) {
       }, 2000);
       loadUploadedFiles();
     } else {
-      let message = 'Upload failed';
+      let data = null;
       try {
-        message = JSON.parse(xhr.responseText).error || message;
+        data = JSON.parse(xhr.responseText);
       } catch {
         // non-JSON error body
       }
-      progressText.textContent = `❌ ${message}`;
+      progressText.textContent = `❌ ${failedResponse(xhr.status, data).message}`;
     }
   };
 

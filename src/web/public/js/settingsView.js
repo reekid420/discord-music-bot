@@ -1,10 +1,16 @@
 import { state, $ } from './state.js';
+import { request, showError } from './api.js';
+
+let loadedGuildId = null; // the server whose settings the form shows
+let statusTimer;
 
 export async function loadSettings() {
-  if (!state.currentGuildId) return;
+  const guildId = state.currentGuildId;
+  if (!guildId) return;
   try {
-    const res = await fetch(`/api/settings?guild=${state.currentGuildId}`);
-    const { settings, roles } = await res.json();
+    const { settings, roles } = await request(`/api/settings?guild=${guildId}`);
+    if (guildId !== state.currentGuildId) return; // another server was picked meanwhile
+    loadedGuildId = guildId;
 
     // DJ Role dropdown
     const djSelect = $('#setting-dj-role');
@@ -18,18 +24,19 @@ export async function loadSettings() {
     });
 
     // Vote threshold
-    const vt = Math.round((settings.vote_threshold || 0.51) * 100);
+    const vt = Math.round((settings.vote_threshold ?? 0.51) * 100);
     $('#setting-vote-threshold').value = vt;
     $('#vote-threshold-label').textContent = `${vt}%`;
 
     // Auto-leave
-    $('#setting-auto-leave').value = settings.auto_leave_s || 300;
+    $('#setting-auto-leave').value = settings.auto_leave_s ?? 300;
 
     // Default volume
-    $('#setting-default-volume').value = settings.default_volume || 80;
-    $('#default-volume-label').textContent = `${settings.default_volume || 80}%`;
+    const volume = settings.default_volume ?? 80;
+    $('#setting-default-volume').value = volume;
+    $('#default-volume-label').textContent = `${volume}%`;
   } catch (err) {
-    console.error('Failed to load settings:', err);
+    showError(err);
   }
 }
 
@@ -42,28 +49,34 @@ $('#setting-default-volume').addEventListener('input', (e) => {
 });
 
 $('#settings-save-btn').addEventListener('click', async () => {
+  const guildId = state.currentGuildId;
+  if (!guildId || loadedGuildId !== guildId) {
+    showError(new Error('The settings for this server have not loaded yet. Try again.'));
+    loadSettings();
+    return;
+  }
+
   const status = $('#settings-status');
+  clearTimeout(statusTimer);
+  status.hidden = true;
   try {
-    await fetch('/api/settings', {
+    await request('/api/settings', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guild: state.currentGuildId,
+      body: {
+        guild: guildId,
         dj_role_id: $('#setting-dj-role').value || null,
         vote_threshold: parseInt($('#setting-vote-threshold').value) / 100,
         auto_leave_s: parseInt($('#setting-auto-leave').value),
         default_volume: parseInt($('#setting-default-volume').value),
-      }),
+      },
     });
     status.textContent = '✅ Settings saved!';
     status.style.color = 'var(--success)';
     status.hidden = false;
-    setTimeout(() => {
+    statusTimer = setTimeout(() => {
       status.hidden = true;
     }, 3000);
   } catch (err) {
-    status.textContent = '❌ Failed to save settings';
-    status.style.color = 'var(--danger)';
-    status.hidden = false;
+    showError(err);
   }
 });
