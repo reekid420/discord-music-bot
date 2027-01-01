@@ -30,6 +30,7 @@ cp dj-miyabi.service dj-miyabi-backup.service dj-miyabi-backup.timer /etc/system
 systemctl daemon-reload
 systemctl enable --now dj-miyabi dj-miyabi-backup.timer
 ln -s /opt/dj-miyabi/scripts/update.sh /usr/local/bin/dj-miyabi-update
+ln -s /opt/dj-miyabi/scripts/restore.sh /usr/local/bin/dj-miyabi-restore
 journalctl -u dj-miyabi -n 50 --no-pager
 ```
 
@@ -58,7 +59,9 @@ A queue that was playing [continues by itself](architecture.md#continuing-after-
 
 ## Backups
 
-`dj-miyabi-backup.timer` saves the database and the uploaded songs every night at 04:30 to `BACKUP_DIR`. It is safe while the bot runs, and each copy is checked. It keeps the newest 14, plus 5 from before updates. `.env` and the cookie files are not in it.
+`dj-miyabi-backup.timer` saves the bot every night at 04:30 to `BACKUP_DIR`. Each backup is one file, such as `dj-miyabi-2026-12-31-043000.tar.gz`, with the database and the uploaded songs in it. It is safe while the bot runs, and each file is checked.
+
+It keeps the newest 14, plus 5 each from before updates and before restores. When the disk is nearly full it keeps fewer, but never less than 3. `.env` and the cookie files are not in a backup, because they hold passwords.
 
 These backups are on the same disk as the bot. They help after a mistake or a damaged file, and not after a broken disk. The [second copy](#second-copy-on-an-nfs-share) is for that.
 
@@ -68,23 +71,24 @@ journalctl -u dj-miyabi-backup -n 5 --no-pager         # see how the last one we
 ls -l /var/backups/dj-miyabi
 ```
 
-To put one back, use the name of a file from that list and the path from `DB_PATH`:
+### Put a backup back
 
 ```bash
-systemctl stop dj-miyabi
-rm -f data/miyabi.db-wal data/miyabi.db-shm
-install -o miyabi -g miyabi -m 600 /var/backups/dj-miyabi/<file>.db data/miyabi.db
-cp -n /var/backups/dj-miyabi/uploads/* uploads/ && chown miyabi:miyabi uploads/*
-systemctl start dj-miyabi
+dj-miyabi-restore                    # shows the backups to pick from
+dj-miyabi-restore <file>.tar.gz      # uses that file, from any folder
 ```
 
-These steps worked on a test copy. They have not been needed on the live bot. The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
+It shows what is in the backup and asks y/n. Then it saves what the bot has now, puts the backup back and restarts the bot. If the bot does not start, it returns to the old data by itself. To undo a restore later, restore the newest file that ends in `before-restore`.
+
+The list also has the files that are only on the NFS share. Uploaded songs that are newer than the backup stay in `uploads/`, but the dashboard no longer lists them.
+
+On a new server, do the [first install](#first-install) first, with a new `.env`.
 
 ### Second copy on an NFS share
 
 After each nightly backup, `dj-miyabi-backup-copy` copies what is new to a folder on an NFS share, and reads it back to compare. It needs no mount, so it also works in a container that may not mount anything. To turn it on:
 
-1. Make a folder on the share with a folder `uploads` in it.
+1. Make a folder for it on the share.
 2. Install the programs and the unit, as root:
 
 ```bash
@@ -96,7 +100,7 @@ systemctl start dj-miyabi-backup-copy
 journalctl -u dj-miyabi-backup-copy -n 5 --no-pager
 ```
 
-- It never changes or deletes anything on the share, so old databases stay there until you remove them. They are small.
+- It never changes or deletes anything on the share, so old backups stay there until you remove them. Each one is as large as all uploaded songs together.
 - If the share is away, it tries again every 30 minutes, 12 times a day at most. The next night also copies what is missing.
 - The share must accept NFS version 3. Version 4 failed on a share that refuses changes to file permissions.
 - The bot itself cannot open the share when that only accepts ports below 1024, which is the usual setting. Only this unit may use those ports.

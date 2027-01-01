@@ -1,20 +1,39 @@
-// Saves a checked copy of the database and of the uploaded songs.
-// It is safe while the bot is running. docs/deployment.md says how to put one back.
+// Saves the database and the uploaded songs in one compressed file, which scripts/restore.sh
+// puts back. It is safe while the bot is running. docs/deployment.md has more.
 //
-//   node scripts/backup.mjs                  the daily backup
-//   node scripts/backup.mjs --before-update  kept apart, so updates never push out daily ones
+//   node scripts/backup.mjs                   the daily backup
+//   node scripts/backup.mjs --before-update   kept apart, so these never push out daily ones
+//   node scripts/backup.mjs --before-restore  the same
 import 'dotenv/config';
 import Database from 'better-sqlite3';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  statfsSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
-const KEEP = { daily: 14, 'before-update': 5 };
+const KEEP = { daily: 14, 'before-update': 5, 'before-restore': 5 };
+const KEEP_WHEN_FULL = 3;
+const SPARE_BYTES = 1024 ** 3; // left free on the disk, which other programs need too
 
-const kind = process.argv.includes('--before-update') ? 'before-update' : 'daily';
+const NOTE = `A backup of the DJ Miyabi music bot: its database and the uploaded songs.
+Put it back on the server with: dj-miyabi-restore <this file>
+The settings in .env and the cookie files are not in it.
+`;
+
+const kind = Object.keys(KEEP).find((name) => process.argv.includes(`--${name}`)) ?? 'daily';
 const dbPath = resolve(process.env.DB_PATH || './data/miyabi.db');
 const uploadsDir = resolve(process.env.UPLOADS_DIR || './uploads');
 const backupDir = resolve(process.env.BACKUP_DIR || './backups');
-const songsDir = join(backupDir, 'uploads');
 
 /** Local time, so that the names sort by age: 2026-12-31-043000 */
 function stamp(now = new Date()) {
@@ -23,79 +42,84 @@ function stamp(now = new Date()) {
   return `${day}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
 }
 
-const backupsOf = (name) =>
+const fileName = (name) => `dj-miyabi-${stamp()}${name === 'daily' ? '' : `-${name}`}.tar.gz`;
+
+/** @returns {string | null} null for a file that is not ours */
+function kindOf(file) {
+  const match = /^dj-miyabi-\d{4}-\d\d-\d\d-\d{6}(?:-([a-z-]+))?\.tar\.gz$/.exec(file);
+  return match && (match[1] ?? 'daily');
+}
+
+/** Backups of one kind, or all of them, oldest first. */
+const listBackups = (name) =>
   readdirSync(backupDir)
-    .filter((file) => file.startsWith(`${name}-`) && file.endsWith('.db'))
+    .filter((file) => kindOf(file) && (!name || kindOf(file) === name))
     .sort();
 
-async function copyDatabase() {
-  const target = join(backupDir, `${kind}-${stamp()}.db`);
-  const unfinished = `${target}.unfinished`;
-  rmSync(unfinished, { force: true });
-
+/** @returns {Promise<string[]>} the names of the uploaded songs the copy mentions */
+async function copyDatabase(target) {
   const source = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
-    await source.backup(unfinished);
+    await source.backup(target);
   } finally {
     source.close();
   }
 
-  const copy = new Database(unfinished);
+  const copy = new Database(target);
   try {
     copy.pragma('journal_mode = DELETE'); // one file, without -wal and -shm next to it
     const result = copy.pragma('integrity_check', { simple: true });
     if (result !== 'ok') throw new Error(`The copy is damaged: ${result}`);
+    return copy
+      .prepare('SELECT filepath FROM local_files')
+      .all()
+      .map(({ filepath }) => basename(filepath));
   } finally {
     copy.close();
   }
-  renameSync(unfinished, target);
-  return target;
 }
 
-function copySongs() {
-  if (!existsSync(uploadsDir)) return 0;
-  mkdirSync(songsDir, { recursive: true });
-  let copied = 0;
-  for (const entry of readdirSync(uploadsDir, { withFileTypes: true })) {
-    const target = join(songsDir, entry.name);
-    if (!entry.isFile() || existsSync(target)) continue;
-    copyFileSync(join(uploadsDir, entry.name), `${target}.unfinished`);
-    renameSync(`${target}.unfinished`, target);
-    copied++;
-  }
-  return copied;
+/** Remove the oldest backups when the disk is nearly full. */
+function makeRoom(bytes) {
+  const isFull = () => {
+    const { bavail, bsize } = statfsSync(backupDir);
+    return bavail * bsize < bytes + SPARE_BYTES;
+  };
+  const old = listBackups().slice(0, -KEEP_WHEN_FULL);
+  while (isFull() && old.length) rmSync(join(backupDir, old.shift()));
+  if (isFull()) throw new Error('There is not enough space on the disk');
 }
 
-/** Remove old backups, then the songs that none of the remaining ones mention. */
-function removeOld() {
-  for (const [name, keep] of Object.entries(KEEP)) {
-    for (const file of backupsOf(name).slice(0, -keep)) rmSync(join(backupDir, file));
-  }
-  if (!existsSync(songsDir)) return;
-
-  const wanted = new Set(existsSync(uploadsDir) ? readdirSync(uploadsDir) : []);
-  for (const file of Object.keys(KEEP).flatMap(backupsOf)) {
-    const db = new Database(join(backupDir, file), { readonly: true });
-    try {
-      for (const { filepath } of db.prepare('SELECT filepath FROM local_files').all()) {
-        wanted.add(basename(filepath));
-      }
-    } finally {
-      db.close();
-    }
-  }
-  for (const song of readdirSync(songsDir)) {
-    if (!wanted.has(song)) rmSync(join(songsDir, song));
-  }
-}
-
+const work = {};
 try {
   mkdirSync(backupDir, { recursive: true });
-  const target = await copyDatabase();
-  const songs = copySongs();
-  removeOld();
-  console.log(`[Backup] Saved ${target}, and ${songs} new uploaded ${songs === 1 ? 'song' : 'songs'}`);
+  work.dir = mkdtempSync(join(backupDir, '.unfinished-'));
+  const songs = (await copyDatabase(join(work.dir, 'miyabi.db'))).filter((name) =>
+    existsSync(join(uploadsDir, name))
+  );
+  const sizes = songs.map((name) => statSync(join(uploadsDir, name)).size);
+  makeRoom(sizes.reduce((sum, size) => sum + size, statSync(join(work.dir, 'miyabi.db')).size));
+
+  writeFileSync(join(work.dir, 'how-to-restore.txt'), NOTE);
+  symlinkSync(uploadsDir, join(work.dir, 'uploads')); // so that they are in `uploads/`
+  const members = ['miyabi.db', 'how-to-restore.txt', ...songs.map((name) => `uploads/${name}`)];
+  const archive = join(work.dir, 'backup.tar.gz');
+  execFileSync('tar', ['-czf', archive, '-C', work.dir, '--null', '-T', '-'], {
+    input: members.join('\0'),
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  execFileSync('tar', ['-tzf', archive], { stdio: ['ignore', 'ignore', 'inherit'] }); // reads it all
+
+  const target = join(backupDir, fileName(kind));
+  renameSync(archive, target);
+  for (const file of listBackups(kind).slice(0, -KEEP[kind])) rmSync(join(backupDir, file));
+  const megabytes = (statSync(target).size / 1024 ** 2).toFixed(1);
+  console.log(
+    `[Backup] Saved ${target} (${megabytes} MB, ${songs.length} uploaded ${songs.length === 1 ? 'song' : 'songs'})`
+  );
 } catch (err) {
   console.error('[Backup] Failed:', err.message);
   process.exitCode = 1;
+} finally {
+  if (work.dir) rmSync(work.dir, { recursive: true, force: true });
 }

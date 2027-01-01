@@ -22,7 +22,7 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 
 ### What you can rely on
 
-- Lint is clean at `d58b382`, and all tests pass on Node 26.15: 707 in Vitest, and 54 in plain Node with the ones for the second copy of the backups. [Development](development.md#what-the-tests-cover) says what they cover.
+- Lint is clean at `d58b382`, and all tests pass on Node 26.15: 707 in Vitest, and 60 in plain Node with the ones for the backups. [Development](development.md#what-the-tests-cover) says what they cover.
 - When Discord is unreachable at boot, the bot exits and systemd starts it again after 10 seconds. The logs since November 11 show this eight times, and it recovered every time.
 - On the production host, sound was ready about 6 to 7 seconds after `/play`, down from 10 to 19. This was measured at `d2f2196`, without a person listening in Discord. Spotify and Apple Music links took about 8 seconds there at `d58b382`, because the bot searches YouTube first.
 

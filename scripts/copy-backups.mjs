@@ -18,12 +18,11 @@ const backupDir = resolve(process.env.BACKUP_DIR || './backups');
 const target = (process.env.BACKUP_COPY_TO || '').replace(/\/+$/, '');
 
 // Version 4 of these programs also sets the file mode, which a share with ACLs can refuse
-const urlOf = (path) => `${target}/${path}?version=3`;
+const urlOf = (name) => `${target}/${name}?version=3`;
 
 /** @returns {Promise<Map<string, number>>} sizes by file name */
-async function listShare(folder) {
-  const url = folder ? urlOf(folder) : `${target}?version=3`;
-  const { stdout } = await run('nfs-ls', [url], LIMITS);
+async function listShare() {
+  const { stdout } = await run('nfs-ls', [`${target}?version=3`], LIMITS);
   const files = stdout.matchAll(/^-\S+\s+\d+\s+\d+\s+\d+\s+(\d+) (.+)$/gm);
   return new Map([...files].map(([, size, name]) => [name, Number(size)]));
 }
@@ -34,57 +33,49 @@ async function hashOf(stream) {
   return hash.digest('hex');
 }
 
-async function hashOnShare(path) {
-  const program = spawn('nfs-cat', [urlOf(path)], { stdio: ['ignore', 'pipe', 'ignore'], ...LIMITS });
+async function hashOnShare(name) {
+  const program = spawn('nfs-cat', [urlOf(name)], { stdio: ['ignore', 'pipe', 'ignore'], ...LIMITS });
   const ended = new Promise((done, fail) => program.once('close', done).once('error', fail));
   const [hash, code] = await Promise.all([hashOf(program.stdout), ended]);
   if (code !== 0) throw new Error(`nfs-cat stopped with status ${code}`);
   return hash;
 }
 
-async function copyFile(path) {
-  const file = join(backupDir, path);
-  await run('nfs-cp', [file, urlOf(path)], LIMITS);
-  const [here, there] = await Promise.all([hashOf(createReadStream(file)), hashOnShare(path)]);
+async function copyFile(name) {
+  const file = join(backupDir, name);
+  await run('nfs-cp', [file, urlOf(name)], LIMITS);
+  const [here, there] = await Promise.all([hashOf(createReadStream(file)), hashOnShare(name)]);
   if (here !== there) throw new Error('the copy differs from the original');
 }
 
 /** Copy what the share does not have yet. One bad file does not stop the others. */
-async function copyFolder(folder, wanted) {
-  const dir = join(backupDir, folder);
-  const names = existsSync(dir) ? readdirSync(dir).filter(wanted) : [];
-  const onShare = names.length ? await listShare(folder) : new Map();
-  const result = { copied: 0, failed: 0 };
-
+async function copyNew() {
+  const names = existsSync(backupDir)
+    ? readdirSync(backupDir).filter((name) => name.endsWith('.tar.gz'))
+    : [];
+  const onShare = await listShare();
+  let copied = 0;
   for (const name of names) {
-    const path = join(folder, name);
     try {
       if (!onShare.has(name)) {
-        await copyFile(path);
-        result.copied++;
-      } else if (onShare.get(name) !== statSync(join(dir, name)).size) {
+        await copyFile(name);
+        copied++;
+      } else if (onShare.get(name) !== statSync(join(backupDir, name)).size) {
         throw new Error('the copy on the share is incomplete. Delete it there to get a new one');
       }
     } catch (err) {
-      result.failed++;
-      console.error(`[Backup] Could not copy ${path}: ${(err.stderr || err.message).trim()}`);
+      process.exitCode = 1;
+      console.error(`[Backup] Could not copy ${name}: ${(err.stderr || err.message).trim()}`);
     }
   }
-  return result;
+  console.log(`[Backup] Copied ${copied} ${copied === 1 ? 'backup' : 'backups'} to the share`);
 }
 
 if (!target) {
   console.log('[Backup] BACKUP_COPY_TO is not set, so there is no second copy');
 } else {
-  try {
-    const databases = await copyFolder('', (name) => name.endsWith('.db'));
-    const songs = await copyFolder('uploads', (name) => !name.endsWith('.unfinished'));
-    console.log(
-      `[Backup] Copied ${databases.copied} databases and ${songs.copied} uploaded songs to the share`
-    );
-    if (databases.failed + songs.failed > 0) process.exitCode = 1;
-  } catch (err) {
-    console.error(`[Backup] Could not reach the share: ${(err.stderr || err.message).trim()}`);
+  await copyNew().catch((err) => {
     process.exitCode = 1;
-  }
+    console.error(`[Backup] Could not reach the share: ${(err.stderr || err.message).trim()}`);
+  });
 }

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 // The real script and the real git, with stand-ins for systemd, pnpm and the network.
 const realScript = fileURLToPath(new URL('../scripts/update.sh', import.meta.url));
+const commonScript = fileURLToPath(new URL('../scripts/common.sh', import.meta.url));
 const ytdlp = (version) => `#!/bin/sh
 # ${version}
 if [ "$1" = -U ]; then sed -i 's/^# .*/# 2026.02.02/' "$0"; echo Updated; exit; fi
@@ -64,6 +65,7 @@ function setup(t) {
   git(origin, 'init', '-q', '-b', 'main');
   mkdirSync(join(origin, 'scripts'));
   cpSync(realScript, join(origin, 'scripts/update.sh'));
+  cpSync(commonScript, join(origin, 'scripts/common.sh'));
   publish('first', {
     '.gitignore': 'node_modules/\n.env\n',
     'dj-miyabi.service': 'old unit\n',

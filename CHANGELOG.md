@@ -14,7 +14,8 @@ This is the version on the production host.
 - `/play` has a new option, `choose`. It shows 5 search results to pick from. It is off unless you turn it on.
 - On the dashboard, you can drag tracks to change the order of the queue and of saved playlists. The arrow keys work too.
 - `dj-miyabi-update` updates the bot on the server. It asks before each change, makes a backup, and goes back to the old version if the new one does not start.
-- A backup of the database and the uploaded songs every night, with a second copy on an NFS share if you set one.
+- A backup of the database and the uploaded songs every night in one compressed file, with a second copy on an NFS share if you set one.
+- `dj-miyabi-restore` puts a backup back. It saves the present data first.
 
 ### Changed
 

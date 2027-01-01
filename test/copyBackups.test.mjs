@@ -36,15 +36,12 @@ function setup(t) {
   const share = join(dir, 'share');
   const backups = join(dir, 'backups');
   const bin = join(dir, 'bin');
-  for (const folder of [join(share, 'uploads'), join(backups, 'uploads'), bin]) {
-    mkdirSync(folder, { recursive: true });
-  }
+  for (const folder of [share, backups, bin]) mkdirSync(folder);
   for (const [name, body] of Object.entries(stubs)) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${toPath}\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  writeFileSync(join(backups, 'daily-1.db'), 'one');
-  writeFileSync(join(backups, 'uploads', 'a.mp3'), 'song');
+  writeFileSync(join(backups, 'one.tar.gz'), 'one');
 
   return {
     share,
@@ -69,35 +66,34 @@ function setup(t) {
 
 test('copies what is new, and only once', (t) => {
   const s = setup(t);
-  writeFileSync(join(s.backups, 'daily-2.db.unfinished'), 'half');
-  assert.match(s.run().output, /Copied 1 databases and 1 uploaded songs/);
-  assert.equal(readFileSync(join(s.share, 'daily-1.db'), 'utf8'), 'one');
-  assert.equal(readFileSync(join(s.share, 'uploads', 'a.mp3'), 'utf8'), 'song');
-  assert.deepEqual(readdirSync(s.share).sort(), ['daily-1.db', 'uploads']);
+  writeFileSync(join(s.backups, 'notes.txt'), 'not a backup');
+  assert.match(s.run().output, /Copied 1 backup to/);
+  assert.equal(readFileSync(join(s.share, 'one.tar.gz'), 'utf8'), 'one');
+  assert.deepEqual(readdirSync(s.share), ['one.tar.gz']);
 
   const again = s.run();
   assert.equal(again.status, 0);
-  assert.match(again.output, /Copied 0 databases and 0 uploaded songs/);
+  assert.match(again.output, /Copied 0 backups to/);
 });
 
 test('leaves everything on the share alone, also backups that are gone here', (t) => {
   const s = setup(t);
   writeFileSync(join(s.share, 'holiday photos.zip'), 'mine');
   s.run();
-  rmSync(join(s.backups, 'daily-1.db'));
+  rmSync(join(s.backups, 'one.tar.gz'));
   assert.equal(s.run().status, 0);
-  assert.ok(existsSync(join(s.share, 'daily-1.db')));
+  assert.ok(existsSync(join(s.share, 'one.tar.gz')));
   assert.equal(readFileSync(join(s.share, 'holiday photos.zip'), 'utf8'), 'mine');
 });
 
 test('reports an incomplete copy and still copies the rest', (t) => {
   const s = setup(t);
-  writeFileSync(join(s.share, 'daily-1.db'), '');
-  writeFileSync(join(s.backups, 'daily-2.db'), 'two');
+  writeFileSync(join(s.share, 'one.tar.gz'), '');
+  writeFileSync(join(s.backups, 'two.tar.gz'), 'two');
   const result = s.run();
   assert.equal(result.status, 1);
-  assert.match(result.output, /daily-1\.db: the copy on the share is incomplete/);
-  assert.equal(readFileSync(join(s.share, 'daily-2.db'), 'utf8'), 'two');
+  assert.match(result.output, /one\.tar\.gz: the copy on the share is incomplete/);
+  assert.equal(readFileSync(join(s.share, 'two.tar.gz'), 'utf8'), 'two');
 });
 
 test('notices a copy that differs from the original', (t) => {

@@ -6,30 +6,12 @@
 #   scripts/update.sh --accept-all   answers yes to everything
 set -Eeuo pipefail
 
-SERVICE=dj-miyabi
 YTDLP=node_modules/youtube-dl-exec/bin/yt-dlp
 UNITS=${SYSTEMD_UNITS_DIR:-/etc/systemd/system} # the tests use another folder
-ACCEPT_ALL=no
 
-say() { printf '%s\n' "$@"; }
-stop() { say "$*" >&2; exit 1; }
-
-ask() {
-  local answer
-  if [ "$ACCEPT_ALL" = yes ]; then say "$1 yes"; return 0; fi
-  read -r -p "$1 [y/n] " answer || { say; return 1; }
-  [[ $answer =~ ^[Yy]([Ee][Ss])?$ ]]
-}
-
-# Run as the bot's own user, so that no file ends up belonging to root.
-as_bot() {
-  local user
-  user=$(systemctl show -p User --value "$SERVICE")
-  if [ -z "$user" ] || [ "$user" = root ]; then "$@"; return; fi
-  runuser -u "$user" -- env HOME=/nonexistent "XDG_CACHE_HOME=/var/cache/$SERVICE" "$@"
-}
-
-port() { sed -n 's/^DASHBOARD_PORT=\([0-9]\{1,\}\).*/\1/p' .env | tail -n 1; }
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=scripts/common.sh
+. "$here/common.sh"
 
 go_back() {
   trap - ERR INT TERM
@@ -47,21 +29,6 @@ go_back() {
   stop "The old version is running again. To see what went wrong: journalctl -u $SERVICE -n 100"
 }
 
-# The new version has to sign in to Discord, stay up and answer on the dashboard.
-wait_until_ready() {
-  local since=$1 try
-  for try in $(seq 1 60); do
-    if journalctl -u "$SERVICE" --since "$since" --no-pager | grep 'Logged in as' >/dev/null; then
-      sleep 5
-      [ "$(systemctl show -p NRestarts --value "$SERVICE")" = 0 ] || return 1
-      curl -fs -o /dev/null "http://127.0.0.1:$(port | grep . || echo 3000)/"
-      return
-    fi
-    sleep 1
-  done
-  return 1
-}
-
 main() {
   case ${1:-} in
     '') ;;
@@ -69,7 +36,7 @@ main() {
     *) stop "Use it without anything, or with --accept-all." ;;
   esac
   [ "$(id -u)" = 0 ] || stop "Run this as root."
-  cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.."
+  cd "$here/.."
   export PATH="$PATH:$HOME/.local/share/pnpm/bin"
   [ "$(git branch --show-current)" = main ] || stop "This folder is not on the main branch."
   [ -z "$(git status --porcelain)" ] || stop "Files were changed here by hand. Look at 'git status' first."

@@ -67,7 +67,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Requests from the page and their error messages | `src/web/public/js/api.js` |
 | Updating the live bot | `scripts/update.sh` |
 | Checking a new version before it starts | `scripts/check-install.mjs` |
-| Backups | `scripts/backup.mjs`, `scripts/copy-backups.mjs` |
+| Backups | `scripts/backup.mjs`, `scripts/copy-backups.mjs`, `scripts/restore.sh` |
 | Fakes for tests | `test/helpers/` |
 
 ## Signing in
