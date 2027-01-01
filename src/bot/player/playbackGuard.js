@@ -30,8 +30,14 @@ export function sendNotice(queue, content) {
  *   Runs after each failed attempt
  * @param {(track: import('discord-player').Track) => string | null | undefined} [options.addressKind]
  *   The kind of address a track was played from, for the log
+ * @param {(track: import('discord-player').Track) => string | null | undefined} [options.reasonFor]
+ *   A sentence that says why a track cannot be played, if that is known
  */
-export function createPlaybackGuard({ onFailure = () => {}, addressKind = () => null } = {}) {
+export function createPlaybackGuard({
+  onFailure = () => {},
+  addressKind = () => null,
+  reasonFor = () => null,
+} = {}) {
   /** @type {WeakMap<object, { startMs: number, failed: boolean, noStream: boolean }>} */
   const states = new WeakMap();
   /** @type {WeakMap<object, number>} failed attempts per track */
@@ -75,8 +81,10 @@ export function createPlaybackGuard({ onFailure = () => {}, addressKind = () => 
     attempts.delete(track);
     stateOf(queue).failed = true;
     suspendRepeat(queue);
-    console.error(`[Player] Could not play: ${track.title}${source}`);
-    sendNotice(queue, `⚠️ Couldn't play **${track.title}**, skipping it.`);
+    const reason = reasonFor(track);
+    const why = reason ? ` ${reason}` : '';
+    console.error(`[Player] Could not play: ${track.title}${source}${why && `.${why}`}`);
+    sendNotice(queue, `⚠️ Couldn't play **${track.title}**, skipping it.${why}`);
   }
 
   return {

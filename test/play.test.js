@@ -49,3 +49,22 @@ it('says so when the link was refused as a file', async () => {
     content: "That link isn't a real audio or video file.",
   });
 });
+
+it.each([
+  ['refuses a link to an encrypted SoundCloud song', 'ctr-encrypted-hls', true],
+  ['plays a link to another SoundCloud song', 'hls', false],
+])('%s', async (_name, protocol, refused) => {
+  const media = { transcodings: [{ format: { protocol } }] };
+  const track = { title: 'Song', url: 'https://soundcloud.com/a/b', source: 'soundcloud' };
+  const found = { playlist: null, tracks: [{ ...track, metadata: { media } }] };
+  play.mockImplementation(async (_vc, _query, { afterSearch }) => {
+    const searchResult = await afterSearch(found);
+    return { track: searchResult.tracks[0], searchResult, queue: {} };
+  });
+  await execute(interaction);
+  const [[reply]] = interaction.followUp.mock.calls;
+  expect(reply.content).toBe(
+    refused ? 'SoundCloud only lets this song play on its own website and app.' : undefined
+  );
+  expect(Boolean(reply.embeds)).toBe(!refused);
+});

@@ -42,3 +42,19 @@ it.each([
   expect(res.status).toBe(status);
   expect(await res.json()).toEqual({ error });
 });
+
+it('says why a link to an encrypted SoundCloud song is refused', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const media = { transcodings: [{ format: { protocol: 'ctr-encrypted-hls' } }] };
+  client.player.play.mockImplementationOnce(async (_vc, _query, { afterSearch }) =>
+    afterSearch({ playlist: null, tracks: [{ source: 'soundcloud', metadata: { media } }] })
+  );
+  const body = { guild: '1', query: 'https://soundcloud.com/artist/song' };
+  const res = await dashboard.request('/api/player/play', { method: 'POST', body });
+  vi.restoreAllMocks();
+
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({
+    error: 'SoundCloud only lets this song play on its own website and app.',
+  });
+});

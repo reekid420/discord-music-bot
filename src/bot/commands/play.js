@@ -9,6 +9,7 @@ import { claimVoiceChannel } from '../utils/voiceClaim.js';
 import { joinEarly } from '../utils/earlyJoin.js';
 import { offerSongs } from '../utils/songMenu.js';
 import { parseHttpUrl } from '../utils/ytdlp.js';
+import { EncryptedSongError, refuseEncrypted } from '../player/SoundCloudOpenExtractor.js';
 import { refusalFor } from '../player/WebFileExtractor.js';
 
 export const data = new SlashCommandBuilder()
@@ -64,7 +65,7 @@ export async function execute(interaction) {
       nodeOptions,
       requestedBy: interaction.user,
       searchEngine,
-      afterSearch: joining.afterSearch,
+      afterSearch: async (found) => refuseEncrypted(await joining.afterSearch(found)),
       // Text plays its best match, so ask YouTube for no more than that
       requestOptions: isUrl(query) ? undefined : { singleResult: true },
     });
@@ -93,11 +94,9 @@ export async function execute(interaction) {
     }
     if (!result) {
       console.error('[Play]', error);
+      const refusal = error instanceof EncryptedSongError ? error.message : refusalFor(query);
       return interaction
-        .followUp({
-          content:
-            refusalFor(query) ?? 'Something went wrong with that song. Please try again.',
-        })
+        .followUp({ content: refusal ?? 'Something went wrong with that song. Please try again.' })
         .catch(() => {});
     }
   } finally {

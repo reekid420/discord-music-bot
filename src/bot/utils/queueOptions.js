@@ -1,4 +1,5 @@
 import { getGuildSettings } from '../../db/database.js';
+import { openSoundCloud } from '../player/SoundCloudOpenExtractor.js';
 
 const DEFAULT_VOLUME = 80;
 
@@ -24,5 +25,6 @@ export function queueOptions(guildId, metadata = {}, volume = defaultVolume(guil
     volume: Math.max(1, Math.min(100, volume)),
     leaveOnEmpty: false,
     leaveOnEnd: false,
+    onBeforeCreateStream: openSoundCloud,
   };
 }

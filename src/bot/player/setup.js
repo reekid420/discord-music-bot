@@ -2,8 +2,10 @@ import { Player } from 'discord-player';
 import {
   AttachmentExtractor,
   DefaultExtractors,
+  SoundCloudExtractor,
   SpotifyExtractor,
 } from '@discord-player/extractor';
+import { ENCRYPTED_SONG, SoundCloudOpenExtractor } from './SoundCloudOpenExtractor.js';
 import { SpotifyLinkExtractor } from './SpotifyLinkExtractor.js';
 import { TikTokExtractor } from './TikTokExtractor.js';
 import { writeVerboseLog } from '../utils/logger.js';
@@ -22,6 +24,12 @@ import { announceResume } from './autoResume.js';
 import { createHlsTimeout } from './hlsTimeout.js';
 import { createPrefetcher } from './prefetch.js';
 import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
+
+/** Our versions of extractors from the library */
+const REPLACEMENTS = new Map([
+  [SoundCloudExtractor, SoundCloudOpenExtractor],
+  [SpotifyExtractor, SpotifyLinkExtractor],
+]);
 
 const SAVE_INTERVAL_MS = 15_000;
 
@@ -45,10 +53,12 @@ export async function setupPlayer(client) {
 
   // Register default extractors (SoundCloud, Spotify bridge, etc.)
   await player.extractors.loadMulti(
-    DefaultExtractors.filter((ext) => ext !== AttachmentExtractor).map((ext) =>
-      ext === SpotifyExtractor ? SpotifyLinkExtractor : ext
+    DefaultExtractors.filter((ext) => ext !== AttachmentExtractor).map(
+      (ext) => REPLACEMENTS.get(ext) ?? ext
     )
   );
+
+  const soundcloud = player.extractors.get(SoundCloudExtractor.identifier);
 
   // Uploads, and links to files, which are verified before they play
   await player.extractors.register(WebFileExtractor, {});
@@ -72,6 +82,7 @@ export async function setupPlayer(client) {
     // The address may be the cause, so the next attempt gets a fresh one
     onFailure: (track) => youtube?.forgetAddress(track.url),
     addressKind: (track) => youtube?.addressKind(track.url),
+    reasonFor: (track) => (soundcloud?.isEncrypted(track) ? ENCRYPTED_SONG : null),
   });
   const prefetchNext = createPrefetcher(async (url) => {
     if (await youtube?.validate(url)) await youtube.loadAddress(url);

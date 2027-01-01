@@ -5,7 +5,7 @@ vi.mock('discord-player', async (importOriginal) => ({
   ...(await importOriginal()),
   Player: class {
     events = new EventEmitter();
-    extractors = { loadMulti: async () => {}, register: async () => {} };
+    extractors = { loadMulti: async () => {}, register: async () => {}, get: () => undefined };
     on() {}
   },
 }));
