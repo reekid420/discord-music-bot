@@ -4,6 +4,7 @@ import {
   DefaultExtractors,
   SoundCloudExtractor,
   SpotifyExtractor,
+  AppleMusicExtractor,
 } from '@discord-player/extractor';
 import { ENCRYPTED_SONG, SoundCloudOpenExtractor } from './SoundCloudOpenExtractor.js';
 import { SpotifyLinkExtractor } from './SpotifyLinkExtractor.js';
@@ -20,6 +21,7 @@ import {
 import { serializeTrack } from '../utils/trackDto.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
+import { AppleMusicLinkExtractor } from './AppleMusicLinkExtractor.js';
 import { announceResume } from './autoResume.js';
 import { createHlsTimeout } from './hlsTimeout.js';
 import { needsOriginal, prepareOriginal, soundUrl } from './originalAudio.js';
@@ -30,6 +32,7 @@ import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
 const REPLACEMENTS = new Map([
   [SoundCloudExtractor, SoundCloudOpenExtractor],
   [SpotifyExtractor, SpotifyLinkExtractor],
+  [AppleMusicExtractor, AppleMusicLinkExtractor],
 ]);
 
 const SAVE_INTERVAL_MS = 15_000;

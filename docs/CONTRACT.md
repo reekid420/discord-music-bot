@@ -30,6 +30,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | YouTube | `src/bot/player/YoutubeDlpExtractor.js` |
 | TikTok | `src/bot/player/TikTokExtractor.js` |
 | Correct addresses for Spotify playlists and albums | `src/bot/player/SpotifyLinkExtractor.js` |
+| Artist, length and cover of a linked Apple Music song | `src/bot/player/AppleMusicLinkExtractor.js` |
 | Writing a stream to the player's ffmpeg | `src/bot/player/feedPlayer.js` |
 | Importing a playlist or album into a saved playlist | `src/bot/player/importPlaylist.js` |
 | Uploads and files from other websites | `src/bot/player/WebFileExtractor.js` |

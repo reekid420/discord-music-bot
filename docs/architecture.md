@@ -58,7 +58,7 @@ The dashboard is up before the login finishes. Until then the server list answer
 
 The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it. `WebFileExtractor` has the lowest priority, so it is always tried last.
 
-1. The defaults from `@discord-player/extractor`, without its extractor for files. `SoundCloudOpenExtractor` and `SpotifyLinkExtractor` take the place of the SoundCloud and Spotify ones
+1. The defaults from `@discord-player/extractor`, without its extractor for files. `SoundCloudOpenExtractor`, `SpotifyLinkExtractor` and `AppleMusicLinkExtractor` take the place of the SoundCloud, Spotify and Apple Music ones
 2. `WebFileExtractor`
 3. `TikTokExtractor`
 4. `YoutubeDlpExtractor`
@@ -72,6 +72,7 @@ To change the order, change the `loadMulti` and `register` calls there.
 - **Spotify and Apple Music** links only describe a song. `src/bot/player/originalAudio.js` takes the sound from YouTube. It makes one search of 10 results when the song is about to play, and `src/bot/player/songMatch.js` puts them in order by title, artist, channel and length. Live versions, covers, karaoke, remixes and changed speeds lose, unless the Spotify title names them. If nothing fits well, the closest length wins. If the best two videos cannot be opened, the library takes an open song from SoundCloud, which can be another version.
 - The track keeps its Spotify or Apple Music details. The video is in its `bridgedTrack`, and is saved with the queue. Seeking, `/replay` and the resume after a restart use the same video.
 - **Spotify playlists and albums** need one correction. Without an API key, the library gives their tracks a wrong address. `src/bot/player/SpotifyLinkExtractor.js` puts in the right one, so the tracks can be saved and opened again.
+- **Apple Music songs** need their artist, which the library can no longer read from Apple's pages. `src/bot/player/AppleMusicLinkExtractor.js` asks Apple's public iTunes lookup, which needs no key. If that fails, the library's own answer is used.
 
 `discord-player-youtubei` was removed in August 2026 because its streams failed silently.
 
