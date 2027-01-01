@@ -1,6 +1,6 @@
 # DJ Miyabi
 
-A Discord music bot you host yourself, with a web dashboard. It plays YouTube, SoundCloud, TikTok, uploaded files and links to audio files. Spotify links work too, with the audio taken from SoundCloud.
+A Discord music bot you host yourself, with a web dashboard. It plays YouTube, SoundCloud, TikTok, uploaded files and links to audio files. Spotify links work too, with the audio taken from YouTube.
 
 ## What it does
 

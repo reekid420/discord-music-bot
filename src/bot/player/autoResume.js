@@ -41,7 +41,7 @@ async function resumeQueue(client, saved) {
   let obstacle = findObstacle(client, saved);
   if (!obstacle) {
     clearInterruptedMark(guildId); // not again if this brings the bot down
-    await prepare(player, snapshot.current?.url);
+    await prepare(player, snapshot.current?.soundUrl ?? snapshot.current?.url);
     obstacle = findObstacle(client, saved); // may have changed meanwhile
   }
   if (obstacle) {

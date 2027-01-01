@@ -178,15 +178,20 @@ export class YoutubeDlpExtractor extends BaseExtractor {
       }
     }
 
-    const entries = await this.#lookup(`search:${query.trim().toLowerCase()}`, async () => {
-      const data = await runYtdlp(
-        `ytsearch5:${query}`,
-        { ...COMMON_FLAGS, dumpSingleJson: true, flatPlaylist: true },
-        LOOKUP_TIMEOUT
-      );
-      return listEntries(data);
-    });
+    const entries = await this.#lookup(`search:${query.trim().toLowerCase()}`, () =>
+      this.searchVideos(query, 5)
+    );
     return this.#toResult(entries, context);
+  }
+
+  /** List search results without their stream addresses. YouTube sends up to 20 at once. */
+  async searchVideos(query, count = 10) {
+    const data = await runYtdlp(
+      `ytsearch${count}:${query}`,
+      { ...COMMON_FLAGS, dumpSingleJson: true, flatPlaylist: true },
+      LOOKUP_TIMEOUT
+    );
+    return listEntries(data);
   }
 
   // Search and stream address in one yt-dlp run, which is faster than two

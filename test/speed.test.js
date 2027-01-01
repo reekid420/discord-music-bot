@@ -193,7 +193,7 @@ describe('prefetching', () => {
     await settle();
     prefetchNext(queue);
     await settle();
-    expect(load.mock.calls).toEqual([['a']]);
+    expect(load.mock.calls).toEqual([[{ url: 'a' }]]);
   });
 
   it('fetches a track that was moved to the front after another was prepared', async () => {
@@ -205,7 +205,7 @@ describe('prefetching', () => {
     queue.tracks.store.reverse();
     prefetchNext(queue);
     await settle();
-    expect(load.mock.calls).toEqual([['a'], ['b']]);
+    expect(load.mock.calls).toEqual([[{ url: 'a' }], [{ url: 'b' }]]);
   });
 
   it('runs one lookup at a time for all servers', async () => {
@@ -216,11 +216,11 @@ describe('prefetching', () => {
     prefetchNext(queueWith('a'));
     prefetchNext(changed);
     await settle();
-    expect(load.mock.calls).toEqual([['a']]);
+    expect(load.mock.calls).toEqual([[{ url: 'a' }]]);
     changed.tracks.store[0] = { url: 'c' };
     finish[0]();
     await settle();
-    expect(load.mock.calls).toEqual([['a'], ['c']]);
+    expect(load.mock.calls).toEqual([[{ url: 'a' }], [{ url: 'c' }]]);
   });
 
   it('does nothing before a track plays or after the queue is gone', async () => {

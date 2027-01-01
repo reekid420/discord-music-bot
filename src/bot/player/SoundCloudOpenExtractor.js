@@ -25,6 +25,12 @@ function isOpen({ metadata }) {
   return !formats || formats.some((format) => !isEncrypted(format) && !format.snipped);
 }
 
+/** Whether SoundCloud only has the first 30 seconds of a song for this bot. */
+export function isPreview(track) {
+  const formats = track.source === 'soundcloud' && track.metadata?.media?.transcodings;
+  return Boolean(formats?.length) && formats.every((format) => format.snipped);
+}
+
 /**
  * The library's SoundCloud extractor, aware of songs that SoundCloud does not give to other
  * players. Most songs from big labels are like that. The library offers them as if they played.
@@ -72,10 +78,10 @@ export function refuseEncrypted(result) {
 }
 
 /**
- * For a queue's `onBeforeCreateStream`. An error here ends the attempt. An error in the
+ * Called from a queue's `onBeforeCreateStream`. An error here ends the attempt. An error in the
  * extractor's `stream()` would make the library play the first match from another source.
  */
-export async function openSoundCloud(track, _queryType, queue) {
+export async function openSoundCloud(track, player) {
   if (track.source !== 'soundcloud') return null;
-  return queue.player.extractors.get(SoundCloudExtractor.identifier)?.openStream(track);
+  return player.extractors.get(SoundCloudExtractor.identifier)?.openStream(track);
 }
