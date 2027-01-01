@@ -111,6 +111,14 @@ function setup(t) {
 }
 const all = { args: ['--accept-all'] };
 
+test('git keeps the script executable', () => {
+  const listed = execFileSync('git', ['ls-files', '-s', realScript], {
+    cwd: dirname(realScript),
+    encoding: 'utf8',
+  });
+  assert.match(listed, /^100755 /);
+});
+
 test('does nothing when everything is up to date', (t) => {
   const s = setup(t);
   const result = s.run();
