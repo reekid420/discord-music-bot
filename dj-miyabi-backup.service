@@ -1,0 +1,20 @@
+[Unit]
+Description=Back up the DJ Miyabi database and uploads
+
+[Service]
+Type=oneshot
+User=miyabi
+Group=miyabi
+WorkingDirectory=/opt/dj-miyabi
+ExecStart=/usr/bin/node scripts/backup.mjs
+
+UMask=0077
+ProtectSystem=strict
+# The second folder is BACKUP_DIR from .env. The bot itself cannot write there.
+ReadWritePaths=/opt/dj-miyabi/data /var/backups/dj-miyabi
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

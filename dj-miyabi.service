@@ -7,26 +7,38 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-# Change 'username' to the actual user running the bot on your Debian server
-User=root
-# Change this to the absolute path of your bot's directory
-WorkingDirectory=/root/discord-music-bot/
-
-# If using fnm on Debian, you either need to provide the absolute path to node
-# or load the fnm environment. A robust way is to just use the absolute path to node:
-# ExecStart=/home/username/.local/share/fnm/aliases/default/bin/node src/bot/index.js
-# Or if using standard node:
+# A user without a login, only for the bot. docs/deployment.md has the setup.
+User=miyabi
+Group=miyabi
+# If the bot is in another folder, change it here and in ReadWritePaths.
+WorkingDirectory=/opt/dj-miyabi
 ExecStart=/usr/bin/node src/bot/index.js
 # Use distro ffmpeg: ffmpeg-static 7.0.2 segfaults on YouTube googlevideo streams
 Environment=FFMPEG_BIN=/usr/bin/ffmpeg
+# yt-dlp keeps its cache here, because the user has no home folder
+CacheDirectory=dj-miyabi
+Environment=XDG_CACHE_HOME=/var/cache/dj-miyabi
 
 # Restart policy: login/startup failures exit nonzero, triggering a retry.
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=30
-
-# Systemd limits and isolation (optional but recommended)
 LimitNOFILE=65535
+
+# The bot can change its own data and nothing else on the server.
+UMask=0077
+ProtectSystem=strict
+ReadWritePaths=/opt/dj-miyabi/data /opt/dj-miyabi/uploads /opt/dj-miyabi/logs
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
 
 [Install]
 WantedBy=multi-user.target

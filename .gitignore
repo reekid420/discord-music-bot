@@ -7,3 +7,4 @@ logs/
 Screenshot_*.png
 *.bak
 handoff-*
+backups/

@@ -2,95 +2,109 @@
 
 Running the bot on a Linux server, updating it and fixing it. The production host uses systemd on Debian 13.
 
-Tested changes may go live when nothing is playing. [Project rules](project-rules.md#get-approval-first) has the approvals. These commands run on the server, in bash.
+Tested changes may go live when nothing is playing. [Project rules](project-rules.md#get-approval-first) has the approvals. These commands run on the server as root, in bash, in the bot's folder.
 
 ## First install
 
-1. Follow [setup](setup.md) steps 1 to 5 on the server.
-2. Edit `dj-miyabi.service` for that machine. Set `User`, `WorkingDirectory` and the path to `node` in `ExecStart`. Keep the `FFMPEG_BIN` line.
-3. Install and start it:
+These steps put the bot in `/opt/dj-miyabi` and run it as its own user, `miyabi`. That user has no password and no login. It can read the code but only change `data/`, `uploads/` and `logs/`, so a break-in through the bot does not hand over the server. Run them as root.
+
+1. Follow [setup](setup.md) steps 1 to 5 in `/opt/dj-miyabi`. Use absolute paths in `.env` or paths that start with `./`.
+2. Make the user and give it its folders:
 
 ```bash
-sudo cp dj-miyabi.service /etc/systemd/system/dj-miyabi.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now dj-miyabi
-sudo journalctl -u dj-miyabi -n 50 --no-pager
+cd /opt/dj-miyabi
+useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin miyabi
+mkdir -p data uploads logs /var/backups/dj-miyabi
+chown -R miyabi:miyabi data uploads logs /var/backups/dj-miyabi
+chmod 700 data uploads logs /var/backups/dj-miyabi
+chown root:miyabi .env
+chmod 640 .env
+sed -i 's#^BACKUP_DIR=.*#BACKUP_DIR=/var/backups/dj-miyabi#' .env
+```
+
+3. If the bot is in another folder, or `node` is not in `/usr/bin`, change the paths in the three `dj-miyabi*` unit files.
+4. Install and start it:
+
+```bash
+cp dj-miyabi.service dj-miyabi-backup.service dj-miyabi-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now dj-miyabi dj-miyabi-backup.timer
+ln -s /opt/dj-miyabi/scripts/update.sh /usr/local/bin/dj-miyabi-update
+journalctl -u dj-miyabi -n 50 --no-pager
 ```
 
 If the server has a firewall, allow the dashboard port only from your own network.
 
+Cookie files belong in `data/`. yt-dlp writes to them, so they must belong to `miyabi`. Code and packages belong to root, so run git, pnpm and the update script as root.
+
 ## Update the live bot
 
-This stops the music in every server, so first check that nothing is playing. Open the dashboard and look at Now Playing for each server, or read the player's last lines:
-
 ```bash
-sudo journalctl -u dj-miyabi -n 500 --no-pager | grep -F '[Player]' | tail -n 20
+dj-miyabi-update
 ```
 
-If a server has a `Now playing` line without a later `Queue empty in` or `Left`, it is still in use. A paused track counts as playing. The log only shows recent lines, so trust the dashboard if they differ.
+It asks y/n before each step. With `--accept-all` it answers yes to everything. The steps are:
 
-1. Note the commit that is running, in case you need to go back:
+1. Show what is new on GitHub, and whether the service files, the slash commands or yt-dlp have changed.
+2. Say so when music is playing. A restart stops it in every server.
+3. Back up the database.
+4. Install, load the new version once without signing in, and look up a song.
+5. Restart, and check that the bot signs in and the dashboard answers.
 
-```bash
-cd /path/to/discord-music-bot
-git rev-parse --short HEAD
-git status --short
-```
-
-If `git status` lists changed files, stop and find out why first.
-
-2. Save the yt-dlp file. It is not in the lockfile. A package install can replace it with the newest version, or with a copy pnpm kept from an earlier install:
-
-```bash
-node_modules/youtube-dl-exec/bin/yt-dlp --version
-cp node_modules/youtube-dl-exec/bin/yt-dlp ~/yt-dlp-before-update
-```
-
-3. Get the new code:
-
-```bash
-git pull --ff-only
-pnpm install --frozen-lockfile
-```
-
-4. If `dj-miyabi.service` changed, compare it with the installed one before copying it. Then run `sudo systemctl daemon-reload`.
-5. If commands were added or changed, [register them](#register-slash-commands). That needs the owner's approval.
-6. Check again that nothing is playing. Then restart and watch the log:
-
-```bash
-sudo systemctl restart dj-miyabi
-sudo journalctl -u dj-miyabi -n 50 --no-pager
-```
-
-7. Look for `[Ready] Logged in as ...`. Then play something and open the dashboard.
+If step 4 or 5 fails, the script goes back to the old version and starts it. It does not put the database back. It stops before changing anything when files were edited by hand, or when the copy has commits that are not on GitHub.
 
 Queues are saved. People can bring theirs back with `/replay`.
+
+## Backups
+
+`dj-miyabi-backup.timer` saves the database and the uploaded songs every night at 04:30 to `BACKUP_DIR`. It is safe while the bot runs, and each copy is checked. It keeps the newest 14, plus 5 from before updates. `.env` and the cookie files are not in it.
+
+The backups are on the same disk as the bot. They help after a mistake or a damaged file, and not after a broken disk. Copy them to another machine for that.
+
+```bash
+systemctl start dj-miyabi-backup                       # make one now
+journalctl -u dj-miyabi-backup -n 5 --no-pager         # see how the last one went
+ls -l /var/backups/dj-miyabi
+```
+
+To put one back, use the name of a file from that list and the path from `DB_PATH`:
+
+```bash
+systemctl stop dj-miyabi
+rm -f data/miyabi.db-wal data/miyabi.db-shm
+install -o miyabi -g miyabi -m 600 /var/backups/dj-miyabi/<file>.db data/miyabi.db
+cp -n /var/backups/dj-miyabi/uploads/* uploads/ && chown miyabi:miyabi uploads/*
+systemctl start dj-miyabi
+```
+
+The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
 
 ## Register slash commands
 
 ```bash
-node src/bot/deploy-commands.js
+runuser -u miyabi -- node src/bot/deploy-commands.js
 ```
 
-Run this after adding or changing a command, and after the bot joins a new server. It changes what people see in Discord, so ask the owner first. If `GUILD_ID` is set in `.env`, only that server is updated. If one server fails, the others are still tried and the script exits with status 1.
+The update script offers this when a command changed. Run it yourself after the bot joins a new server. It changes what people see in Discord, so ask the owner first. If `GUILD_ID` is set in `.env`, only that server is updated. If one server fails, the others are still tried and the script exits with status 1.
 
 ## Go back to an older version
 
-These steps have not been tried on the production host.
+The update script does this by itself when a new version does not start. To do it later by hand:
 
 ```bash
+git log --oneline -n 20
 git switch --detach <old-commit>
+cp node_modules/youtube-dl-exec/bin/yt-dlp /root/yt-dlp-keep
 pnpm install --frozen-lockfile
-cp --remove-destination ~/yt-dlp-before-update node_modules/youtube-dl-exec/bin/yt-dlp
-node_modules/youtube-dl-exec/bin/yt-dlp --version
-sudo systemctl restart dj-miyabi
+install -m 755 /root/yt-dlp-keep node_modules/youtube-dl-exec/bin/yt-dlp
+systemctl restart dj-miyabi
 ```
 
-The `cp` line puts back the yt-dlp file saved before the update. Keep `--remove-destination`. pnpm can share that file with its own store, and a plain `cp` would change both.
+The package install can bring another yt-dlp, so these lines keep the one that works. Use `install`, not `cp`, to put it back. pnpm can share that file with its own store, and `cp` would change both.
 
-If the commands differ between the versions, register them again. To return to the newest code later, run `git switch main` and update as usual.
+If the commands differ between the versions, register them again. To return to the newest code, run `git switch main`, then the update script.
 
-The database stays as it is. So far every schema change only added tables, and older code ignores those. Before an update that changes an existing table, stop the bot and copy the file from `DB_PATH` together with its `-wal` and `-shm` files, if they are there.
+The database stays as it is. So far every schema change only added tables, and older code ignores those. If a version changed an existing table, put back the [backup](#backups) from before that update.
 
 ## When the server starts without a network
 

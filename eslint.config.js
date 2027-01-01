@@ -3,11 +3,11 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'data/**', 'uploads/**', 'logs/**', 'coverage/**'],
+    ignores: ['node_modules/**', 'data/**', 'uploads/**', 'logs/**', 'backups/**', 'coverage/**'],
   },
   js.configs.recommended,
   {
-    files: ['src/**/*.js', 'test/**/*.js', 'test/**/*.mjs'],
+    files: ['src/**/*.js', 'scripts/**/*.mjs', 'test/**/*.js', 'test/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

@@ -248,6 +248,7 @@ They come from `.env`. [`.env.example`](../.env.example) is the template.
 | `DASHBOARD_SECURE_COOKIES` | off | Set to `1` when the dashboard is served over HTTPS |
 | `DB_PATH` | `./data/miyabi.db` | Database file |
 | `UPLOADS_DIR` | `./uploads` | Uploaded audio |
+| `BACKUP_DIR` | `./backups` | Where `scripts/backup.mjs` saves. The bot itself does not use it |
 | `YOUTUBE_COOKIES_FILE` | none | Netscape cookie file for YouTube |
 | `TIKTOK_COOKIES_FILE` | none | Netscape cookie file for age-restricted TikToks |
 | `FFMPEG_BIN` | `ffmpeg` | ffmpeg for `/extract` and for files from other websites. `ffprobe` must be next to it. The systemd unit sets it. [Architecture](architecture.md#ffmpeg) explains playback |
