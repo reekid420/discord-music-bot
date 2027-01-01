@@ -15,7 +15,7 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 
 - The production host and GitHub `main` have commit `d58b382`, from the evening of December 31, 2026. The [changelog](../CHANGELOG.md) says what is new in it.
 - The bot runs in `/opt/dj-miyabi` as its own user, `miyabi`, with the systemd units in this repo. It can write only to `data/`, `uploads/` and `logs/`.
-- A backup runs every night at 04:30, and then a second copy goes to an NFS share on a NAS. [Deployment](deployment.md#backups) says what is in it.
+- A backup runs every night at 04:30, and then a second copy goes to an NFS share on a NAS. [Deployment](deployment.md#backups) says what is in it. `dj-miyabi-restore` puts one back. It was tried on the live bot on December 31, 2026, with a file from the share.
 - Updates go through `dj-miyabi-update` on the server. [Deployment](deployment.md#update-the-live-bot) has the steps.
 - The bot and the dashboard are one process. A restart stops the music in every server and takes the dashboard down for a moment. Music that was playing should then [continue by itself](architecture.md#continuing-after-a-restart).
 - Two Discord servers use it.
@@ -31,7 +31,6 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 - Sound in a real Discord voice channel. Nobody has played a song there since the updates of December 31.
 - The song menu of `/play choose`, continuing after a restart, and dragging on a real phone. The tests cover the code, but no person has tried them.
 - The rest of the dashboard on a real phone, above all the bottom bar and the progress bar.
-- Putting back a backup on the live bot. The [steps](deployment.md#backups) worked on a test copy on December 31, 2026.
 - Going back to an older version by hand. [Deployment](deployment.md#go-back-to-an-older-version) has the steps.
 - Why `/play` answered Discord too late on December 19. That stopped the bot then. A late answer is now only logged.
 
@@ -66,7 +65,7 @@ No work is in progress. All [plans](../plans/README.md) are done and live.
 - December 31, 2026: no custom reader for Apple Music albums and playlists for now. They [do not work](known-issues.md#playback-and-commands).
 - December 31, 2026: he approved the phone layout and the name DJ Miyabi on the dashboard.
 - December 31, 2026, evening: he approved six features: an own user for the bot, regular backups, continuing after a restart, drag to reorder, a choice of search results in `/play`, and an update script.
-- December 31, 2026, evening: the second copy of the backups goes to an NFS share he chose.
+- December 31, 2026, evening: the second copy of the backups goes to an NFS share he chose. Each backup is one compressed file that he can put back.
 - December 31, 2026, evening: the choice of search results is an option that is off by default.
 - December 31, 2026, evening: updates go through the update script.
 - December 31, 2026, evening: registering the slash commands was approved for that round only. The rule is still to ask first.

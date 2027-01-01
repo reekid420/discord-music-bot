@@ -30,7 +30,6 @@ Updated December 31, 2026, for commit `d58b382`. Remove an entry in the same cha
 - No automated test plays music in a real voice channel, connects to Discord or opens the page in a browser. [Development](development.md#what-the-tests-cover) lists the commands that no test runs.
 - The PM2 setup has not been checked. The production host uses systemd.
 - No person has tried the menu of `/play choose`, continuing after a restart, or dragging on a real phone.
-- The steps to [put back a backup](deployment.md#backups) worked on a test copy, but have not been run on the live bot.
 - [Going back to an older version](deployment.md#go-back-to-an-older-version) by hand has not been tried on the live bot.
 - The bot has no load test. Two servers use it.
 

@@ -30,6 +30,8 @@ Put it back on the server with: dj-miyabi-restore <this file>
 The settings in .env and the cookie files are not in it.
 `;
 
+process.umask(0o077); // the database has dashboard sign-ins in it
+
 const kind = Object.keys(KEEP).find((name) => process.argv.includes(`--${name}`)) ?? 'daily';
 const dbPath = resolve(process.env.DB_PATH || './data/miyabi.db');
 const uploadsDir = resolve(process.env.UPLOADS_DIR || './uploads');
