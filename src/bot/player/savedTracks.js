@@ -1,5 +1,6 @@
 import { QueryType, Track, Util } from 'discord-player';
 import { getAllLocalFiles } from '../../db/database.js';
+import { needsOriginal } from './originalAudio.js';
 import { joinEarly } from '../utils/earlyJoin.js';
 
 /**
@@ -13,6 +14,7 @@ import { joinEarly } from '../utils/earlyJoin.js';
  * @property {string} title As it was on the track, already escaped for Discord
  * @property {string} [author]
  * @property {string} [thumbnail]
+ * @property {string} [soundUrl] Where the sound of a Spotify or Apple Music song came from
  * @property {number} [durationMs] Missing in snapshots saved by older versions
  */
 
@@ -24,11 +26,12 @@ export function saveTrack(track) {
     author: track.author,
     thumbnail: track.thumbnail,
     durationMs: track.durationMS,
+    soundUrl: needsOriginal(track) ? track.bridgedTrack?.url : undefined,
   };
 }
 
-/** Sources whose extractors need nothing but the link to stream a track. */
-function streamableSource(link) {
+/** Sources that can play a track from its stored details. */
+function streamableSource({ url: link, author }) {
   let url;
   try {
     url = new URL(link);
@@ -47,6 +50,17 @@ function streamableSource(link) {
   if (host === 'tiktok.com' && /^\/@[^/]+\/video\/\d+/.test(path)) {
     return { source: 'arbitrary', queryType: null };
   }
+  // These are found again by their title and artist
+  if (author && host === 'open.spotify.com' && /^\/track\/\w+$/.test(path)) {
+    return { source: 'spotify', queryType: QueryType.SPOTIFY_SONG };
+  }
+  if (
+    author &&
+    host === 'apple.com' &&
+    (url.searchParams.has('i') || /^\/\w+\/song\//.test(path))
+  ) {
+    return { source: 'apple_music', queryType: QueryType.APPLE_MUSIC_SONG };
+  }
   return null;
 }
 
@@ -55,7 +69,7 @@ function streamableSource(link) {
  * @returns {Track | null} null when the track has to be looked up
  */
 export function restoreTrack(player, saved, requestedBy = null) {
-  const kind = streamableSource(saved.url);
+  const kind = streamableSource(saved);
   if (!kind || !(saved.durationMs > 0)) return null; // unknown length, or a live stream
 
   const track = new Track(player, {
@@ -67,6 +81,11 @@ export function restoreTrack(player, saved, requestedBy = null) {
     requestedBy,
   });
   track.title = saved.title; // the constructor would escape it a second time
+  const known = saved.soundUrl && streamableSource({ url: saved.soundUrl });
+  if (known) {
+    const { duration } = track;
+    track.bridgedTrack = new Track(player, { ...known, url: saved.soundUrl, duration });
+  }
   return track;
 }
 

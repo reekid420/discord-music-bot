@@ -1,13 +1,13 @@
 import { writeVerboseLog } from '../utils/logger.js';
 
 /**
- * Fetches the stream address of the next track while another one plays, so the
+ * Gets the next track ready, above all its stream address, while another one plays, so the
  * next track starts without waiting. Runs one lookup at a time for all servers,
  * and tries each track once; if it fails, playing the track looks it up again.
  *
- * @param {(url: string) => Promise<unknown>} loadAddress
+ * @param {(track: import('discord-player').Track) => Promise<unknown>} prepare
  */
-export function createPrefetcher(loadAddress) {
+export function createPrefetcher(prepare) {
   const waiting = new Set();
   const tried = new WeakSet();
   let running = false;
@@ -22,7 +22,7 @@ export function createPrefetcher(loadAddress) {
       if (!next || tried.has(next)) continue;
       tried.add(next);
       try {
-        await loadAddress(next.url);
+        await prepare(next);
       } catch (err) {
         writeVerboseLog('Prefetch', `${next.url}: ${err?.message?.split('\n')[0]}`);
       }

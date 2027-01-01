@@ -141,6 +141,12 @@ describe('resuming after a restart', () => {
     expect(queues.get(guildId).node.play).toHaveBeenCalledExactlyOnceWith(null, undefined);
   });
 
+  it('prepares the recording that a Spotify song was played from', async () => {
+    addServer({ current: { ...song('a'), soundUrl: 'https://youtu.be/original' } });
+    await resumeQueues(client);
+    expect(youtube.loadAddress).toHaveBeenCalledExactlyOnceWith('https://youtu.be/original');
+  });
+
   it('goes on when the address cannot be prepared', async () => {
     youtube.loadAddress.mockRejectedValue(new Error('yt-dlp'));
     addServer();

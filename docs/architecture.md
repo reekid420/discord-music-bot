@@ -69,7 +69,8 @@ To change the order, change the `loadMulti` and `register` calls there.
 - **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. For a video with an ad, YouTube refuses the normal address for some seconds. If that wait is over a second, the bot uses YouTube's HLS audio, which works at once. If there is none, it waits for at most 15 seconds.
 - **TikTok** handles videos, short links and sound pages. For a sound page it reads TikTok's public embed page, checks up to 5 videos and queues up to 3.
 - **SoundCloud** gives most songs from big labels to its own website and app only: encrypted, or as a 30-second preview. The bot does not work around that. `src/bot/player/SoundCloudOpenExtractor.js` leaves them out of searches, also when a Spotify or Apple Music link needs a match. A link to an encrypted song is refused with a message that says why, and such a song in a playlist is skipped the same way. A link to a preview plays the preview.
-- **Spotify and Apple Music** links only provide the title and artist. The audio comes from a matching SoundCloud track, because that is the only extractor here that can stand in for another. The match can be a different version of the song.
+- **Spotify and Apple Music** links only describe a song. `src/bot/player/originalAudio.js` takes the sound from YouTube. It makes one search of 10 results when the song is about to play, and `src/bot/player/songMatch.js` puts them in order by title, artist, channel and length. Live versions, covers, karaoke, remixes and changed speeds lose, unless the Spotify title names them. If nothing fits well, the closest length wins. If the best two videos cannot be opened, the library takes an open song from SoundCloud, which can be another version.
+- The track keeps its Spotify or Apple Music details. The video is in its `bridgedTrack`, and is saved with the queue. Seeking, `/replay` and the resume after a restart use the same video.
 - **Spotify playlists and albums** need one correction. Without an API key, the library gives their tracks a wrong address. `src/bot/player/SpotifyLinkExtractor.js` puts in the right one, so the tracks can be saved and opened again.
 
 `discord-player-youtubei` was removed in August 2026 because its streams failed silently.
@@ -96,8 +97,9 @@ The checks are in `src/bot/utils/mediaCheck.js` and `src/bot/utils/webFile.js`. 
 - A search for words gets the best match and its stream address in one yt-dlp run.
 - With `choose`, `/play` lists 5 results without their stream addresses and does not join early. The picked track goes to the player as it was found, so only its stream address is looked up then.
 - A YouTube or TikTok lookup is kept for an hour. A YouTube stream address is kept until 10 minutes before it expires. Both are only in memory.
-- While a track plays, the bot gets the address of the next YouTube track, in `src/bot/player/prefetch.js`.
-- Saved playlists and `/replay` build YouTube, SoundCloud and TikTok tracks from stored details, in `src/bot/player/savedTracks.js`. Other tracks, and tracks without a stored length, are looked up.
+- While a track plays, the bot gets the address of the next YouTube track, in `src/bot/player/prefetch.js`. For a Spotify or Apple Music track it finds the video first. Other tracks in the queue are not searched for yet.
+- The YouTube match of a Spotify or Apple Music song is kept for a day, in memory.
+- Saved playlists and `/replay` build YouTube, SoundCloud and TikTok tracks from stored details, in `src/bot/player/savedTracks.js`. `/replay` also does this for Spotify and Apple Music songs; saved playlists do not store the artist, so these are looked up. Other tracks, and tracks without a stored length, are looked up.
 
 ## When a track fails
 

@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const getGuildSettings = vi.hoisted(() => vi.fn());
 vi.mock('../src/db/database.js', () => ({ getGuildSettings }));
 
-const { openSoundCloud } = await import('../src/bot/player/SoundCloudOpenExtractor.js');
+const { openStream } = await import('../src/bot/player/openStream.js');
 const { queueOptions } = await import('../src/bot/utils/queueOptions.js');
 
 beforeEach(() => {
@@ -18,7 +18,7 @@ it("uses the server's default volume and leaves empty channels to our own timer"
     volume: 35,
     leaveOnEmpty: false,
     leaveOnEnd: false,
-    onBeforeCreateStream: openSoundCloud,
+    onBeforeCreateStream: openStream,
   });
 });
 

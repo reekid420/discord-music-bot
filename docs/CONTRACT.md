@@ -39,6 +39,9 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Kept lookups | `src/bot/player/ExpiringCache.js` |
 | Saving and restoring tracks without a lookup | `src/bot/player/savedTracks.js` |
 | Songs SoundCloud does not give to other players | `src/bot/player/SoundCloudOpenExtractor.js` |
+| The sound of Spotify and Apple Music songs | `src/bot/player/originalAudio.js` |
+| Choosing the original among YouTube results | `src/bot/player/songMatch.js` |
+| Opening a track's sound (`onBeforeCreateStream`) | `src/bot/player/openStream.js` |
 | Joining voice during a lookup | `src/bot/utils/earlyJoin.js` |
 | Requests from another voice channel, and whether someone asked for music since the start | `src/bot/utils/voiceClaim.js` |
 | Downloads for `/extract`, and their limits | `src/bot/utils/extractMedia.js` |
@@ -240,7 +243,7 @@ One SQLite file in WAL mode. [`src/db/schema.sql`](../src/db/schema.sql) has the
 | `playlist_tracks` | `id`, `playlist_id`, `title`, `url`, `duration_ms`, `thumbnail`, `track_order`, `added_at` | Deleted with the playlist. The same track can be in it twice. `track_order` is a REAL: a moved track gets the number halfway between its neighbours, and the playlist is numbered again when there is none left |
 | `local_files` | `id`, `filename`, `filepath`, `title`, `duration_ms`, `uploaded_at` | `filepath` is an absolute path |
 | `sessions` | `token`, `created_at`, `expires_at` | Dashboard sign-ins. Never print these rows |
-| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume, repeatMode, voiceChannelId, textChannelId, interrupted}`, with `position` in ms. Only a queue with `interrupted: true` continues by itself. A track is `{url, title, author, thumbnail, durationMs}`. Older rows lack the last four fields, and the oldest tracks have only `url` and `title` |
+| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume, repeatMode, voiceChannelId, textChannelId, interrupted}`, with `position` in ms. Only a queue with `interrupted: true` continues by itself. A track is `{url, title, author, thumbnail, durationMs}`, and `soundUrl` for a Spotify or Apple Music song whose sound is known. Older rows lack the last four fields, and the oldest tracks have only `url` and `title` |
 
 ## Environment variables
 

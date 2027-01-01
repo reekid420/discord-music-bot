@@ -1,3 +1,5 @@
+import { soundUrl } from './originalAudio.js';
+
 const HLS_TIMEOUT_MS = 6_000;
 
 /**
@@ -16,7 +18,8 @@ export function createHlsTimeout(youtube) {
   return function watch(queue, track, options) {
     const stream = {};
     latest.set(queue, stream);
-    if (youtube.addressKind(track.url) !== 'HLS') return;
+    const url = soundUrl(track);
+    if (youtube.addressKind(url) !== 'HLS') return;
 
     const isStalled = () =>
       !queue.deleted &&
@@ -27,10 +30,10 @@ export function createHlsTimeout(youtube) {
     const timer = setTimeout(async () => {
       if (!isStalled()) return;
       // Waiting here leaves HLS the chance to start after all
-      await youtube.waitForNormalAddress(track.url);
+      await youtube.waitForNormalAddress(url);
       if (!isStalled()) return;
       console.warn(`[Player] No sound from the HLS address, using the normal one: ${track.title}`);
-      youtube.forgetAddress(track.url);
+      youtube.forgetAddress(url);
       queue.node
         .play(track, { ...options, queue: false })
         .catch((err) => console.error(`[Player] Could not switch address: ${err.message}`));

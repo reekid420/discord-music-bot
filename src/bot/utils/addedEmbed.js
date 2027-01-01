@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import { isPreview } from '../player/SoundCloudOpenExtractor.js';
 import { safeEmbedUrl } from './formatters.js';
 
 /**
@@ -25,9 +26,12 @@ export function addedEmbed(result, { query, user, viaSoundcloud }) {
       .setThumbnail(safeEmbedUrl(pl.thumbnail || result.track?.thumbnail));
   } else {
     const track = result.track;
+    const note = isPreview(track)
+      ? '\nSoundCloud only gives a 30-second preview of this song.'
+      : '';
     embed
       .setTitle('🎵 Added to Queue')
-      .setDescription(`[${track.title}](${track.url})`)
+      .setDescription(`[${track.title}](${track.url})${note}`)
       .addFields(
         { name: 'Duration', value: track.duration || 'Live', inline: true },
         { name: 'Requested by', value: user.tag, inline: true },
