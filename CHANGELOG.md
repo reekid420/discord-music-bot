@@ -4,9 +4,31 @@ This file follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) l
 
 ## [Unreleased]
 
-## [Playlist imports and follow-ups] - 2026-12-31
+## [Own user, backups and resuming] - 2026-12-31
 
 This is the version on the production host.
+
+### Added
+
+- Music that was playing when the bot went down continues by itself after a restart, if someone is still in the voice channel and the queue was saved in the last 15 minutes.
+- `/play` has a new option, `choose`. It shows 5 search results to pick from. It is off unless you turn it on.
+- On the dashboard, you can drag tracks to change the order of the queue and of saved playlists. The arrow keys work too.
+- `dj-miyabi-update` updates the bot on the server. It asks before each change, makes a backup, and goes back to the old version if the new one does not start.
+- A backup of the database and the uploaded songs every night.
+
+### Changed
+
+- The bot runs as its own user, without root rights. It can only write to its data, uploads and logs.
+- Spotify and Apple Music links play the original recording from YouTube. SoundCloud is used only when YouTube has nothing that can be opened.
+- SoundCloud gives some songs only to its own website and app. Searches leave those out. A link to one is refused with the reason.
+- `/play` says so when SoundCloud only gives a 30-second preview of a linked song.
+
+### Fixed
+
+- Apple Music links got the wrong artist, which could lead to the wrong song.
+- The new order after `/remove` and `/shuffle` is saved at once.
+
+## [Playlist imports and follow-ups] - 2026-12-31
 
 ### Changed
 

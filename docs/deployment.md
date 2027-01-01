@@ -43,13 +43,14 @@ Cookie files belong in `data/`. yt-dlp writes to them, so they must belong to `m
 dj-miyabi-update
 ```
 
-It asks y/n before each step. With `--accept-all` it answers yes to everything. The steps are:
+It asks y/n before each change. With `--accept-all` it answers yes to everything. That also registers changed slash commands and restarts while music is playing, so check first that both are allowed. The steps are:
 
 1. Show what is new on GitHub, and whether the service files, the slash commands or yt-dlp have changed.
 2. Say so when music is playing. A restart stops it in every server.
 3. Back up the database.
 4. Install, load the new version once without signing in, and look up a song.
 5. Restart, and check that the bot signs in and the dashboard answers.
+6. Register the slash commands, if they changed and you said yes.
 
 If step 4 or 5 fails, the script goes back to the old version and starts it. It does not put the database back. It stops before changing anything when files were edited by hand, or when the copy has commits that are not on GitHub.
 
@@ -77,7 +78,7 @@ cp -n /var/backups/dj-miyabi/uploads/* uploads/ && chown miyabi:miyabi uploads/*
 systemctl start dj-miyabi
 ```
 
-The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
+These steps have not been run on the live bot. The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
 
 ## Register slash commands
 
@@ -89,7 +90,7 @@ The update script offers this when a command changed. Run it yourself after the 
 
 ## Go back to an older version
 
-The update script does this by itself when a new version does not start. To do it later by hand:
+The update script does this by itself when a new version does not start. To do it later by hand, use these steps. They have not been tried on the production host.
 
 ```bash
 git log --oneline -n 20

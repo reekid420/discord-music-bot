@@ -18,7 +18,11 @@ If a fix could reasonably work in two ways that users would notice, ask which on
 | Update and restart the live bot with tested changes | Not needed when nothing is playing. Otherwise wait |
 | Register slash commands | Ask every time, because it changes what real servers see |
 
-The owner dropped the question before a restart on December 31, 2026. [Deployment](deployment.md#update-the-live-bot) says how to see whether something is playing.
+The owner dropped the question before a restart on December 31, 2026. Look at Now Playing on the dashboard for each server to see whether something is playing. The update script also says so before it asks about the restart.
+
+Update the live bot with `dj-miyabi-update` on the server, which runs `scripts/update.sh`. [Deployment](deployment.md#update-the-live-bot) has the steps. `--accept-all` says yes to everything. That includes registering slash commands when a file in `src/bot/commands/` changed, and a restart while music is playing. Use it only when both are allowed.
+
+On the server, code and packages belong to root, and `data/`, `uploads/` and `logs/` belong to the bot's user. The bot cannot write anywhere else. Run git, pnpm and the update script as root, and every other script of the bot as its own user.
 
 When a lead agent is running the work, only the lead pushes and deploys.
 
@@ -62,7 +66,7 @@ After a deploy that changes commands, look for `[Commands] Loaded: /<name>` in t
 - The project is ES modules with no build step. That includes the dashboard in `src/web/public/js/`.
 - A route file exports a function that takes the client and returns a router. Shared web code goes in `src/web/helpers.js`. Never import from `server.js`, which would make a cycle.
 - Turn tracks into plain objects with `serializeTrack` in `src/bot/utils/trackDto.js`. Do not build them by hand.
-- Start a queue with `queueOptions` in `src/bot/utils/queueOptions.js`. It sets the volume and turns off the player's own leave timer.
+- Start every queue with `queueOptions` in `src/bot/utils/queueOptions.js`. It sets the volume, turns off the player's own leave timer and passes `openStream` from `src/bot/player/openStream.js`. Without `openStream`, Spotify and Apple Music songs do not play from YouTube, and encrypted SoundCloud songs are not handled.
 - Use `buildPlayerState` in `src/web/helpers.js` for the player state. The route and the live updates both send it.
 - Reach the database through the helpers in `src/db/database.js`. Add one if it is missing.
 - Put schema changes in `src/db/schema.sql`. It runs at every start, but it only creates what is missing. A new column on an existing table needs its own migration step.
@@ -71,11 +75,14 @@ After a deploy that changes commands, look for `[Commands] Loaded: /<name>` in t
 - For a private reply, use `flags: MessageFlags.Ephemeral`. `ephemeral: true` is deprecated.
 - In the dashboard, send every request through `request()` in `src/web/public/js/api.js`, so a failure is shown. The upload is the exception, because it reports progress.
 - To remove or move one track, change `queue.tracks.store`. The player's own functions act on the first copy when a track is queued twice.
-- Before adding music from a slash command, call `claimVoiceChannel` in `src/bot/utils/voiceClaim.js`. It refuses a request from another voice channel.
+- After you remove, move or shuffle tracks, emit `playerQueueEdited` on the client with the queue. It saves the new order and prepares the new next track. The pages need `playerQueueUpdate` or `queueUpdate` as well.
+- Before adding music from a slash command, call `claimVoiceChannel` in `src/bot/utils/voiceClaim.js`. It refuses a request from another voice channel. It also calls `noteRequest`, so a queue from before a restart does not start over the person's music. The dashboard does that in `resolveVoiceChannel` in `src/web/helpers.js`. Any new way to start music must do one of the two.
 - Queue saved tracks with `queueSavedTracks` in `src/bot/player/savedTracks.js`. It avoids a lookup per track.
 - Give ffmpeg the checked data of a file from another website, never its address. `src/bot/utils/webFile.js` opens and checks a link.
 - Write a stream to the player's ffmpeg with `feedPlayer` in `src/bot/player/feedPlayer.js`, not with `pipe()`.
 - `isPlaylistUrl` exists twice, in `src/bot/utils/urlHelpers.js` and `src/web/public/js/state.js`. Change both.
+- If a new folder must be writable on the server, add it to `ReadWritePaths` in `dj-miyabi.service`.
+- Mark a new script as executable with `git update-index --chmod=+x <file>`. The owner's checkout has `core.fileMode` off, so git does not notice `chmod`.
 - Build paths with `path.join()` or `path.resolve()`.
 
 ## Traps

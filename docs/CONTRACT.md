@@ -65,6 +65,9 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | REST routes | `src/web/routes/*.js` |
 | Dashboard page | `src/web/public/` |
 | Requests from the page and their error messages | `src/web/public/js/api.js` |
+| Updating the live bot | `scripts/update.sh` |
+| Checking a new version before it starts | `scripts/check-install.mjs` |
+| Backups | `scripts/backup.mjs` |
 | Fakes for tests | `test/helpers/` |
 
 ## Signing in

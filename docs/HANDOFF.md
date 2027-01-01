@@ -1,6 +1,6 @@
 # Handoff
 
-Updated December 31, 2026, about 1:16 AM Eastern. If this page disagrees with `src/`, the code is right.
+Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `src/`, the code is right.
 
 ## Start here
 
@@ -13,23 +13,27 @@ Updated December 31, 2026, about 1:16 AM Eastern. If this page disagrees with `s
 
 ### What is live
 
-- The production host and GitHub `main` have commit `d5b175a`, from December 31, 2026. The [changelog](../CHANGELOG.md) says what is new in it.
-- It runs under systemd with the unit file in this repo. The bot and the dashboard are one process, so a restart stops the music in every server and takes the dashboard down for a moment.
+- The production host and GitHub `main` have commit `d58b382`, from the evening of December 31, 2026. The [changelog](../CHANGELOG.md) says what is new in it.
+- The bot runs in `/opt/dj-miyabi` as its own user, `miyabi`, with the systemd units in this repo. It can write only to `data/`, `uploads/` and `logs/`.
+- A backup runs every night at 04:30. [Deployment](deployment.md#backups) says what is in it.
+- Updates go through `dj-miyabi-update` on the server. [Deployment](deployment.md#update-the-live-bot) has the steps.
+- The bot and the dashboard are one process. A restart stops the music in every server and takes the dashboard down for a moment. Music that was playing should then [continue by itself](architecture.md#continuing-after-a-restart).
 - Two Discord servers use it.
 
 ### What you can rely on
 
-- Lint is clean at `d5b175a`, and all 589 tests pass on Node 26.15. That is 553 Vitest tests and 36 in plain Node. [Development](development.md#what-the-tests-cover) says what they cover.
+- Lint is clean at `d58b382`, and all 756 tests pass on Node 26.15. That is 707 Vitest tests and 49 in plain Node. [Development](development.md#what-the-tests-cover) says what they cover.
 - When Discord is unreachable at boot, the bot exits and systemd starts it again after 10 seconds. The logs since November 11 show this eight times, and it recovered every time.
-- On the production host, sound is ready about 6 to 7 seconds after `/play`. It took 10 to 19 seconds before. This was measured at `d2f2196`, without a person listening in Discord.
-- Tests on a local dashboard check that every route needs a session, and most of the errors in the [REST table](CONTRACT.md#rest-routes).
+- On the production host, sound was ready about 6 to 7 seconds after `/play`, down from 10 to 19. This was measured at `d2f2196`, without a person listening in Discord. Nobody has measured Spotify links since they play from YouTube.
 
 ### What is not proven
 
-- Sound in a real Discord voice channel. No person has confirmed it since the updates of December 31. Try a YouTube video, a TikTok, a Spotify playlist, a link to an audio file and `/replay`.
-- The dashboard on a real phone. Nobody has checked it. Look at the bottom bar and drag the progress bar.
+- Sound in a real Discord voice channel. Nobody has played a song there since the updates of December 31.
+- The song menu of `/play choose`, continuing after a restart, and dragging on a real phone. The tests cover the code, but no person has tried them.
+- The rest of the dashboard on a real phone, above all the bottom bar and the progress bar.
+- Putting back a backup. The [steps](deployment.md#backups) were written but not run on the live bot.
+- Going back to an older version by hand. [Deployment](deployment.md#go-back-to-an-older-version) has the steps.
 - Why `/play` answered Discord too late on December 19. That stopped the bot then. A late answer is now only logged.
-- Going back to an older version. [Deployment](deployment.md#go-back-to-an-older-version) has the steps.
 
 [Known issues](known-issues.md) has the full list.
 
@@ -37,15 +41,19 @@ Updated December 31, 2026, about 1:16 AM Eastern. If this page disagrees with `s
 
 | Task | Why | Then |
 | --- | --- | --- |
-| Say whether songs start and keep playing | Nobody has confirmed sound in Discord since the updates of December 31 | Fix what he reports first |
-| Open the dashboard on a phone | Nobody has checked the new layout on a real one | Fix what he reports |
+| Play a YouTube video, a Spotify link, a TikTok and a link to an audio file in Discord | Nobody has confirmed sound since the updates of December 31 | Fix what he reports first |
+| Use `/play` with `choose` and pick a song | No person has tried the menu | Fix what he reports |
+| Stay in the voice channel while the bot restarts | No person has heard the music continue | Fix what he reports |
+| Open the dashboard on a phone and drag a track in the queue | Nobody has checked it on a real one | Fix what he reports |
 
 ## Next steps
 
 No work is in progress. All [plans](../plans/README.md) are done and live.
 
-1. Get the two answers above and fix what the owner reports.
-2. Fix the bugs in [known issues](known-issues.md). Failed tracks that are not reported in Discord for a queue started from the dashboard are a good first one.
+1. Get the answers above and fix what the owner reports.
+2. Put a backup back on a test copy, to prove the steps.
+3. Ask the owner where a second copy of the backups can go. They are on the same disk as the bot.
+4. Fix the bugs in [known issues](known-issues.md). Failed tracks that are not reported in Discord for a queue started from the dashboard are a good first one.
 
 ## What the owner has decided
 
@@ -59,6 +67,10 @@ No work is in progress. All [plans](../plans/README.md) are done and live.
 - December 31, 2026: links from any website are allowed, with checks that the file is real audio or video. This replaced a shorter list of sites.
 - December 31, 2026: no custom reader for Apple Music albums and playlists for now. They [do not work](known-issues.md#playback-and-commands).
 - December 31, 2026: he approved the phone layout and the name DJ Miyabi on the dashboard.
+- December 31, 2026, evening: he approved six features: an own user for the bot, regular backups, continuing after a restart, drag to reorder, a choice of search results in `/play`, and an update script.
+- December 31, 2026, evening: the choice of search results is an option that is off by default.
+- December 31, 2026, evening: updates go through the update script.
+- December 31, 2026, evening: registering the slash commands was approved for that round only. The rule is still to ask first.
 - Subagents run on Opus 5.6. GPT-6.3 Astra is for work that really needs it.
 
 Add new decisions here with their date.

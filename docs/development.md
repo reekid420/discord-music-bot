@@ -17,23 +17,31 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 
 ## What the tests cover
 
-`npm test` runs 589 tests: 553 in Vitest and 36 in plain Node.
+`npm test` runs 756 tests: 707 in Vitest and 49 in plain Node.
 
 | Files in `test/` | Cover |
 | --- | --- |
 | `boot.test.mjs`, `imports.test.mjs` | Exit status when login or player setup fails; every command, event and route file loads in plain Node |
 | `deployCommands.test.mjs` | Registering commands, and its exit status |
+| `backup.test.mjs` | Backups of a database that is in use, and which old ones are removed |
+| `updateScript.test.mjs` | The update script with a real git repo and fake server programs: refusing steps, and going back when the new version fails |
 | `auth`, `loginLimiter`, `dashboardAccess`, `dashboardSocket` | Login, sessions, the login limit, and that every route and the live connection need a session |
 | `apiErrors` | Answers to a missing or unreadable body and to unknown addresses |
 | `dashboardState`, `dashboardPage`, `dashboardPlay` | The player state, live updates, the page's own logic without a browser, and searches from the dashboard |
+| `reorder` | Dragging on the dashboard without a browser: where a track lands, and what happens when the list changes meanwhile |
 | `queueRoutes`, `playlists`, `uploads`, `settings` | These routes, plus `/playlist` and `/settings` |
 | `queueCommands` | `/remove` and `/shuffle`, and that `/pause`, `/resume`, `/loop` and `/volume` update the dashboard |
 | `playbackGuard`, `hlsTimeout`, `playerEvents`, `queueOptions` | Failed tracks, the time limit on HLS, skips, voice timeouts, options for a new queue |
 | `autoLeave`, `events` | Leaving an empty channel, replies that Discord refuses |
 | `queueSnapshot`, `savedTracks` | Saved queues, `/replay` and `/playlist play` |
+| `autoResume` | Which queues continue after a restart, and who goes first |
 | `voiceClaim`, `play` | Requests from another voice channel, and what `/play` says after an error |
+| `songMenu` | The menu of `/play` with `choose` |
 | `playlistLinks` | Which links are playlists, for the page and the server alike, and what the page says after an import |
 | `spotifyLinks` | Addresses of the tracks of a Spotify playlist or album, in the saved queue, `/queue` and imports |
+| `songMatch`, `originalAudio` | Choosing the original recording among YouTube results, and playing Spotify and Apple Music songs from it |
+| `appleMusicLinks` | Artist, length and cover of a linked Apple Music song |
+| `soundcloud` | Encrypted songs and previews on SoundCloud |
 | `speed` | Kept lookups, preparing the next track, joining early |
 | `webFile`, `webFilePlayer` | Files from other websites, with real files on a local server |
 | `tiktokPlayer` | Playing and skipping a TikTok with the real player and ffmpeg, and a fake yt-dlp |
