@@ -9,6 +9,8 @@ vi.mock('discord-player', async (importOriginal) => ({
     on() {}
   },
 }));
+const prefetchNext = vi.hoisted(() => vi.fn());
+vi.mock('../src/bot/player/prefetch.js', () => ({ createPrefetcher: () => prefetchNext }));
 vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: vi.fn() }));
 vi.mock('../src/bot/utils/queuePersist.js', () => ({
   captureQueueSnapshot: vi.fn(),
@@ -114,6 +116,13 @@ describe('skip log', () => {
 });
 
 describe('the saved queue', () => {
+  it('is saved, and the next track prepared, after the dashboard changed the order', () => {
+    prefetchNext.mockClear();
+    client.emit('playerQueueEdited', queue);
+    expect(captureQueueSnapshot).toHaveBeenCalledExactlyOnceWith('guild');
+    expect(prefetchNext).toHaveBeenCalledExactlyOnceWith(queue);
+  });
+
   it('is kept when the last track failed', async () => {
     events.emit('playerSkip', queue, track, 'ERR_NO_STREAM');
     events.emit('emptyQueue', queue);

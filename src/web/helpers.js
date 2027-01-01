@@ -10,13 +10,15 @@ export { serializeTrack };
  */
 
 /**
- * Serialize a player queue's upcoming tracks for JSON transport.
+ * Serialize a player queue's upcoming tracks for JSON transport. `id` belongs to one queued
+ * track, so it tells two copies of the same song apart.
  * @param {import('discord-player').GuildQueue} queue
  */
 export function serializeQueue(queue) {
   if (!queue) return [];
   return queue.tracks.toArray().map((t, i) => ({
     position: i + 1,
+    id: t.id,
     ...serializeTrack(t),
   }));
 }

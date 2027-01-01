@@ -12,6 +12,7 @@ import {
   deletePlaylist,
   addPlaylistTrack,
   isPlaylistNameTaken,
+  movePlaylistTrack,
   removePlaylistTrack,
 } from '../../db/database.js';
 
@@ -111,6 +112,24 @@ export function playlistRoutes(client) {
   router.delete('/:id/tracks/:trackId', (req, res) => {
     if (!removePlaylistTrack(parseInt(req.params.id), parseInt(req.params.trackId))) {
       return res.status(404).json({ error: 'Track not found in this playlist' });
+    }
+    res.json({ success: true });
+  });
+
+  // POST /api/playlists/:id/tracks/:trackId/move — change the order { before }
+  // `before` is the id of the track it goes in front of, null for the end.
+  router.post('/:id/tracks/:trackId/move', (req, res) => {
+    const before = req.body?.before;
+    if (before !== null && !Number.isInteger(before)) {
+      return res.status(400).json({ error: 'before must be a track id or null' });
+    }
+
+    const result = movePlaylistTrack(parseInt(req.params.id), parseInt(req.params.trackId), before);
+    if (result === 'unknown track') {
+      return res.status(404).json({ error: 'Track not found in this playlist' });
+    }
+    if (result === 'unknown place') {
+      return res.status(409).json({ error: 'The playlist has just changed. Please try again.' });
     }
     res.json({ success: true });
   });

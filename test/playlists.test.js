@@ -9,6 +9,7 @@ import {
   getDb,
   getPlaylistById,
   getPlaylistTracks,
+  movePlaylistTrack,
   resolvePlaylistByName,
   updatePlaylist,
 } from '../src/db/database.js';
@@ -94,6 +95,113 @@ describe('playlist tracks', () => {
       .prepare("UPDATE playlist_tracks SET track_order = 0.5 WHERE playlist_id = ? AND title = 'C'")
       .run(playlist.id);
     expect(titlesOf(playlist)).toEqual(['C', 'A', 'B']);
+  });
+});
+
+describe('moving a track in a playlist', () => {
+  const trackOf = (playlist, title) =>
+    getPlaylistTracks(playlist.id).find((t) => t.title === title);
+  const ordersOf = (playlist) =>
+    Object.fromEntries(getPlaylistTracks(playlist.id).map((t) => [t.title, t.track_order]));
+  const send = (playlist, trackId, body) =>
+    dashboard.request(`/api/playlists/${playlist.id}/tracks/${trackId}/move`, {
+      method: 'POST',
+      body,
+    });
+  const move = (playlist, title, before) =>
+    send(playlist, trackOf(playlist, title).id, {
+      before: before && trackOf(playlist, before).id,
+    });
+
+  it('puts it before another track or at the end, and changes only that track', async () => {
+    const list = playlistWithTracks('me', 'Move', '1', ['A', 'B', 'C', 'D']);
+    const first = ordersOf(list);
+    expect((await move(list, 'D', 'B')).status).toBe(200);
+    expect(titlesOf(list)).toEqual(['A', 'D', 'B', 'C']);
+    expect(ordersOf(list)).toEqual({ ...first, D: 1.5 });
+    await move(list, 'C', 'A');
+    expect(titlesOf(list)).toEqual(['C', 'A', 'D', 'B']);
+    await move(list, 'A', null);
+    expect(titlesOf(list)).toEqual(['C', 'D', 'B', 'A']);
+    addPlaylistTrack(list.id, { title: 'New', url: 'https://example.com/New' });
+    expect(titlesOf(list)).toEqual(['C', 'D', 'B', 'A', 'New']);
+  });
+
+  it('survives many moves between the same two tracks', () => {
+    const list = playlistWithTracks('me', 'Many', '1', ['First', 'X', 'Y', 'Last']);
+    const ids = Object.fromEntries(getPlaylistTracks(list.id).map((t) => [t.title, t.id]));
+    for (let i = 0; i < 500; i++) {
+      const [moved, other] = i % 2 ? ['X', 'Y'] : ['Y', 'X'];
+      expect(movePlaylistTrack(list.id, ids[moved], ids[other])).toBe('moved');
+      expect(titlesOf(list)).toEqual(['First', moved, other, 'Last']);
+    }
+  });
+
+  it('numbers again when tracks have the same order, and leaves other playlists alone', async () => {
+    const list = playlistWithTracks('me', 'Ties', '1', ['A', 'B', 'C']);
+    const other = playlistWithTracks('me', 'Other ties', '1', ['P', 'Q']);
+    const before = ordersOf(other);
+    getDb()
+      .prepare('UPDATE playlist_tracks SET track_order = 7 WHERE playlist_id = ?')
+      .run(list.id);
+    expect(titlesOf(list)).toEqual(['A', 'B', 'C']);
+    await move(list, 'C', 'B');
+    expect(titlesOf(list)).toEqual(['A', 'C', 'B']);
+    expect(ordersOf(other)).toEqual(before);
+  });
+
+  it('moves the chosen copy of a track that is in it twice', async () => {
+    const list = playlistWithTracks('me', 'Copies', '1', ['Same', 'A', 'Same']);
+    const [firstCopy, , secondCopy] = getPlaylistTracks(list.id);
+    await send(list, secondCopy.id, { before: firstCopy.id });
+    expect(getPlaylistTracks(list.id).map((t) => t.id)).toEqual([
+      secondCopy.id,
+      firstCopy.id,
+      trackOf(list, 'A').id,
+    ]);
+  });
+
+  it('refuses tracks of another playlist, and a place that is gone', async () => {
+    const list = playlistWithTracks('me', 'Mine only', '1', ['A', 'B']);
+    const other = playlistWithTracks('me', 'Not this', '1', ['P', 'Q']);
+    const foreign = trackOf(other, 'P').id;
+    expect((await send(list, foreign, { before: null })).status).toBe(404);
+    expect((await send({ id: 999_999 }, foreign, { before: null })).status).toBe(404);
+    expect((await send(list, trackOf(list, 'A').id, { before: foreign })).status).toBe(409);
+    for (const body of [undefined, {}, { before: 'x' }, { before: 1.5 }]) {
+      expect((await send(list, trackOf(list, 'A').id, body)).status).toBe(400);
+    }
+    expect(titlesOf(list)).toEqual(['A', 'B']);
+    expect(titlesOf(other)).toEqual(['P', 'Q']);
+  });
+
+  it('is what /playlist view and /playlist play use', async () => {
+    const list = playlistWithTracks('me', 'Ordered', '1', ['One', 'Two', 'Three']);
+    await move(list, 'Three', 'One');
+    const guild = fakeGuild('1');
+    const client = fakeClient({ guilds: [guild] });
+    const run = async (subcommand) => {
+      const member = fakeMember({
+        id: 'me',
+        guild,
+        permissions: [PermissionFlagsBits.ManageChannels],
+        inVoice: true,
+      });
+      const options = { name: 'Ordered' };
+      const interaction = fakeInteraction({ client, member, subcommand, options });
+      await playlistCommand.execute(interaction);
+      return interaction;
+    };
+
+    await run('play');
+    const { currentTrack, tracks } = queues.get('1');
+    queues.clear();
+    expect([currentTrack, ...tracks.store].map((t) => t.url)).toEqual([
+      'https://example.com/Three',
+      'https://example.com/One',
+      'https://example.com/Two',
+    ]);
+    expect((await run('view')).text()).toMatch(/1\.\*\* Three.*2\.\*\* One.*3\.\*\* Two/);
   });
 });
 

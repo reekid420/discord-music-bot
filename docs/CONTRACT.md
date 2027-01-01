@@ -134,11 +134,13 @@ Positions start at 1, and 1 is the next track. A position must be a whole number
 | Method and path | Body or query | Success | Errors |
 | --- | --- | --- | --- |
 | `GET /api/queue` | `?guild` | `{tracks}`, empty when nothing is queued | 400 no guild |
-| `DELETE /api/queue/:position` | `?guild` | `{success}` | 400 bad position, 404 no queue |
+| `DELETE /api/queue/:position` | `?guild&id?` | `{success}` | 400 bad position, 404 no queue, 409 another track is there now |
 | `POST /api/queue/shuffle` | `{guild}` or `?guild` | `{success}` | 400 no guild, 404 no queue |
-| `POST /api/queue/move` | `{guild, from, to}` | `{success}` | 400 no guild or bad position, 404 no queue |
+| `POST /api/queue/move` | `{guild, from, to, id, toId}` | `{success}` | 400 no guild, no ids or bad position, 404 no queue, 409 the queue has changed |
 
-`move` takes one track to the new position. The others keep their order. The dashboard has no button for it.
+`move` takes one track to the new position. The others keep their order. `id` and `toId` are the ids of the tracks the page showed at `from` and `to`. If either is no longer there, nothing moves.
+
+Removing, moving and shuffling here save the queue for `/replay` and prepare the new next track.
 
 ### Playlists
 
@@ -151,6 +153,7 @@ Positions start at 1, and 1 is the next track. A position must be a whole number
 | `DELETE /api/playlists/:id` | | `{success}` | 404 |
 | `POST /api/playlists/:id/tracks` | `{title, url, duration_ms?, thumbnail?}` | `{success, trackCount}` | 400 field missing, 404 |
 | `DELETE /api/playlists/:id/tracks/:trackId` | | `{success}` | 404 no such track in this playlist |
+| `POST /api/playlists/:id/tracks/:trackId/move` | `{before}`: id of the track it goes in front of, `null` for the end | `{success}` | 400 bad `before`, 404 no such track in this playlist, 409 `before` is not in it |
 | `POST /api/playlists/:id/play` | `{guild}` | `{success, added, total}` | 400 no guild, empty playlist or no voice channel, 404 unknown playlist or guild, 500 |
 | `POST /api/playlists/:id/import` | `{url}` | `{success, added, skipped, total, cut, playlistTitle}` | 400 no url or no tracks found, 404, 500 |
 
@@ -201,13 +204,14 @@ The handshake checks the same session cookie and fails with `unauthorized` witho
 
 The track in `trackStart` comes from `serializeTrack`, like every other track. The page asks for the full state after it.
 
-Inside the process these are emitted on the Discord client. `src/bot/player/setup.js` sends them all, `/remove` and `/shuffle` send `playerQueueUpdate`, and `src/web/server.js` listens:
+Inside the process these are emitted on the Discord client. `src/bot/player/setup.js` sends them all, `/remove` and `/shuffle` send `playerQueueUpdate`, and `src/web/server.js` listens. `playerQueueEdited` goes the other way: the queue routes send it and `setup.js` listens.
 
 | Event | Arguments |
 | --- | --- |
 | `playerTrackStart` | `guildId, track, queue` |
 | `playerQueueUpdate` | `guildId, queue` |
 | `playerDisconnect` | `guildId` |
+| `playerQueueEdited` | `queue` |
 
 ## Track object
 
@@ -223,7 +227,7 @@ Inside the process these are emitted on the Discord client. `src/bot/player/setu
 | `url` | Page address |
 | `requestedBy` | Discord tag, or `Unknown`. Tracks played from the dashboard have no requester |
 
-Tracks in a queue also have `position`, starting at 1.
+Tracks in a queue also have `position`, starting at 1, and `id`, a string. Two copies of a song have different ids.
 
 ## Database tables
 
@@ -233,7 +237,7 @@ One SQLite file in WAL mode. [`src/db/schema.sql`](../src/db/schema.sql) has the
 | --- | --- | --- |
 | `guild_settings` | `guild_id`, `dj_role_id`, `vote_threshold`, `auto_leave_s`, `default_volume`, `created_at` | A row is made when a setting is first changed. Until then the [defaults](#settings) apply |
 | `playlists` | `id`, `owner_id`, `guild_id`, `name`, `is_public`, `created_at` | One owner cannot use a name twice |
-| `playlist_tracks` | `id`, `playlist_id`, `title`, `url`, `duration_ms`, `thumbnail`, `track_order`, `added_at` | Deleted with the playlist. The same track can be in it twice |
+| `playlist_tracks` | `id`, `playlist_id`, `title`, `url`, `duration_ms`, `thumbnail`, `track_order`, `added_at` | Deleted with the playlist. The same track can be in it twice. `track_order` is a REAL: a moved track gets the number halfway between its neighbours, and the playlist is numbered again when there is none left |
 | `local_files` | `id`, `filename`, `filepath`, `title`, `duration_ms`, `uploaded_at` | `filepath` is an absolute path |
 | `sessions` | `token`, `created_at`, `expires_at` | Dashboard sign-ins. Never print these rows |
 | `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume, repeatMode, voiceChannelId, textChannelId, interrupted}`, with `position` in ms. Only a queue with `interrupted: true` continues by itself. A track is `{url, title, author, thumbnail, durationMs}`. Older rows lack the last four fields, and the oldest tracks have only `url` and `title` |

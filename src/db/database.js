@@ -205,7 +205,7 @@ export function updatePlaylist(id, updates) {
 
 export function getPlaylistTracks(playlistId) {
   return getDb()
-    .prepare('SELECT * FROM playlist_tracks WHERE playlist_id = ? ORDER BY track_order ASC')
+    .prepare('SELECT * FROM playlist_tracks WHERE playlist_id = ? ORDER BY track_order, id')
     .all(playlistId);
 }
 
@@ -262,6 +262,42 @@ export function removePlaylistTrack(playlistId, trackId) {
     .prepare('DELETE FROM playlist_tracks WHERE id = ? AND playlist_id = ?')
     .run(trackId, playlistId);
   return result.changes > 0;
+}
+
+/**
+ * Move one track of a playlist to just before another one, or to the end. Only that track gets
+ * a new `track_order`, halfway between its neighbours, until there is no number left between
+ * them. Then the whole playlist is numbered again.
+ * @param {number} playlistId
+ * @param {number} trackId
+ * @param {number | null} beforeId The track that comes after it, null for the end
+ * @returns {'moved' | 'unknown track' | 'unknown place'}
+ */
+export function movePlaylistTrack(playlistId, trackId, beforeId) {
+  return getDb().transaction(() => {
+    const tracks = getPlaylistTracks(playlistId);
+    const from = tracks.findIndex((t) => t.id === trackId);
+    if (from < 0) return 'unknown track';
+    const [track] = tracks.splice(from, 1);
+
+    const to = beforeId === null ? tracks.length : tracks.findIndex((t) => t.id === beforeId);
+    if (to < 0) return 'unknown place';
+    const before = tracks[to - 1]?.track_order ?? -Infinity;
+    const after = tracks[to]?.track_order ?? Infinity;
+    tracks.splice(to, 0, track);
+
+    const order = orderBetween(before, after);
+    const setOrder = getDb().prepare('UPDATE playlist_tracks SET track_order = ? WHERE id = ?');
+    if (order > before && order < after) setOrder.run(order, trackId);
+    else tracks.forEach((t, i) => setOrder.run(i + 1, t.id));
+    return 'moved';
+  })();
+}
+
+/** A number between two others. The result equals one of them when they are too close. */
+function orderBetween(before, after) {
+  if (before === -Infinity) return after === Infinity ? 1 : after - 1;
+  return after === Infinity ? before + 1 : (before + after) / 2;
 }
 
 // ─── Local Files ───
