@@ -1,12 +1,14 @@
-import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { QueryType } from 'discord-player';
 import { getMemberVoiceChannel } from '../utils/permissions.js';
 import { isUrl, pickSearchEngine } from '../utils/urlHelpers.js';
 import { shouldFallbackToSoundcloud } from '../utils/searchFallback.js';
-import { safeEmbedUrl } from '../utils/formatters.js';
+import { addedEmbed } from '../utils/addedEmbed.js';
 import { queueOptions } from '../utils/queueOptions.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
 import { joinEarly } from '../utils/earlyJoin.js';
+import { offerSongs } from '../utils/songMenu.js';
+import { parseHttpUrl } from '../utils/ytdlp.js';
 import { refusalFor } from '../player/WebFileExtractor.js';
 
 export const data = new SlashCommandBuilder()
@@ -19,6 +21,11 @@ export const data = new SlashCommandBuilder()
       .setName('query')
       .setDescription('Search for a song, or paste a URL — YouTube playlists are also supported')
       .setRequired(true)
+  )
+  .addBooleanOption((opt) =>
+    opt
+      .setName('choose')
+      .setDescription('Show 5 search results to pick from instead of playing the best match')
   );
 
 export async function execute(interaction) {
@@ -33,6 +40,12 @@ export async function execute(interaction) {
   await interaction.deferReply();
 
   const query = interaction.options.getString('query', true);
+
+  // A link already says which song it is
+  if (interaction.options.getBoolean('choose') && !isUrl(query) && !parseHttpUrl(query)) {
+    return offerSongs(interaction, query);
+  }
+
   const player = interaction.client.player;
 
   // For YouTube playlist URLs use AUTO so the full playlist loads.
@@ -96,36 +109,6 @@ export async function execute(interaction) {
     return interaction.followUp({ content: '⏹️ Playback request cancelled.' }).catch(() => {});
   }
 
-  const isPlaylistResult = !!result.searchResult?.playlist;
-  const embed = new EmbedBuilder().setColor(0x7c3aed).setTimestamp();
-
-  if (isPlaylistResult) {
-    const pl = result.searchResult.playlist;
-    const trackCount = result.searchResult.tracks.length;
-    embed
-      .setTitle('📋 Playlist Added to Queue')
-      .setDescription(`[${pl.title}](${pl.url || query})`)
-      .addFields(
-        { name: 'Tracks', value: `${trackCount}`, inline: true },
-        { name: 'Requested by', value: interaction.user.tag, inline: true },
-        { name: 'Source', value: pl.source || 'YouTube', inline: true }
-      )
-      .setThumbnail(safeEmbedUrl(pl.thumbnail || result.track?.thumbnail));
-  } else {
-    const track = result.track;
-    embed
-      .setTitle('🎵 Added to Queue')
-      .setDescription(`[${track.title}](${track.url})`)
-      .addFields(
-        { name: 'Duration', value: track.duration || 'Live', inline: true },
-        { name: 'Requested by', value: interaction.user.tag, inline: true },
-        { name: 'Source', value: track.source || 'Unknown', inline: true }
-      )
-      .setThumbnail(safeEmbedUrl(track.thumbnail));
-    if (viaSoundcloud) {
-      embed.setFooter({ text: 'via SoundCloud — YouTube search came up empty' });
-    }
-  }
-
+  const embed = addedEmbed(result, { query, user: interaction.user, viaSoundcloud });
   await interaction.followUp({ embeds: [embed] });
 }

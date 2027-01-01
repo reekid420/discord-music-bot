@@ -21,6 +21,13 @@ It accepts:
 - TikTok videos, short links and sound pages; a sound page adds up to 3 videos
 - links to audio and video files and internet radio on any website; [architecture](architecture.md#files-from-other-websites) lists the formats. If the link is something else, the bot says so
 
+Set `choose` to True to pick the song yourself. It is off unless you turn it on.
+
+- The bot shows the first 5 results with title, artist and length. They come from SoundCloud if YouTube finds nothing.
+- Only you can pick or cancel. The bot joins your voice channel after you pick.
+- The menu closes after 60 seconds, and also stops working when the bot restarts. Nothing is added then.
+- With a link, `choose` does nothing.
+
 You cannot attach a file. Use the dashboard's [upload page](dashboard.md#upload) for that.
 
 ### /pause and /resume

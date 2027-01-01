@@ -1,6 +1,11 @@
 import { MessageFlags } from 'discord.js';
+import { handleSongMenu, isSongMenu } from '../utils/songMenu.js';
+
 export const name = 'interactionCreate';
 export const once = false;
+
+/** For the log */
+const nameOf = ({ commandName }) => (commandName ? `/${commandName}` : 'a song menu');
 
 /**
  * Send an error reply. The interaction may have expired by now, so a failure is
@@ -13,12 +18,21 @@ async function sendErrorReply(interaction, content) {
     else await interaction.reply(reply);
   } catch (err) {
     console.error(
-      `[Interaction] Could not reply to /${interaction.commandName}: ${err?.code ?? err?.name}`
+      `[Interaction] Could not reply to ${nameOf(interaction)}: ${err?.code ?? err?.name}`
     );
   }
 }
 
 export async function execute(interaction) {
+  if (isSongMenu(interaction)) {
+    try {
+      await handleSongMenu(interaction);
+    } catch (error) {
+      console.error('[Interaction] Error in a song menu:', error?.stack ?? error);
+      await sendErrorReply(interaction, '❌ Something went wrong with that menu. Use /play again.');
+    }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
 
   const command = interaction.client.commands.get(interaction.commandName);

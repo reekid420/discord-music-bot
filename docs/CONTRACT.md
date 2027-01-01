@@ -18,7 +18,9 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Start order, required settings, loading commands and events | `src/bot/index.js` |
 | Registering commands with Discord | `src/bot/deploy-commands.js` |
 | One slash command each | `src/bot/commands/*.js` |
-| Running a command and catching its errors | `src/bot/events/interactionCreate.js` |
+| The song menu of `/play` with `choose`, and clicks on it | `src/bot/utils/songMenu.js` |
+| The "Added to Queue" message of `/play` | `src/bot/utils/addedEmbed.js` |
+| Running a command or a click on the song menu, and catching its errors | `src/bot/events/interactionCreate.js` |
 | Leaving an empty channel, also checked when a track starts; dropping votes of people who leave | `src/bot/events/voiceStateUpdate.js` |
 | Bot status text | `src/bot/events/ready.js` |
 | Player, extractor order, player events | `src/bot/player/setup.js` |
@@ -261,13 +263,14 @@ The bot exits with status 1 when a required one is missing.
 | Who | Commands |
 | --- | --- |
 | Anyone | `/nowplaying`, `/queue [page]`, `/lyrics [query]`, `/extract [url] [format]`, `/playlist` except `play` |
-| Anyone in a voice channel | `/play <query>`, `/playlist play <name>`, `/replay` |
+| Anyone in a voice channel | `/play <query> [choose]`, `/playlist play <name>`, `/replay` |
 | In the bot's voice channel | `/pause`, `/resume`, `/voteskip`, `/skip`, `/remove <position>` |
 | DJ in the bot's voice channel | `/stop`, `/volume <1-100>`, `/loop <off\|track\|queue>`, `/shuffle` |
 | Administrator | `/settings <key> <value>` |
 
 - When the bot is in no channel, any voice channel counts as the bot's channel.
 - `/play`, `/playlist play` and `/replay` are refused when the bot is in another voice channel, unless it is idle and alone there. Then it moves.
+- Only the person who ran `/play` can use its song menu. The voice channel is checked again at the pick.
 - `/replay` is also refused while something is playing.
 - A DJ has Administrator, Manage Channels, or the role set with `/settings dj_role`.
 - `/skip` from someone who is not a DJ counts as a vote.

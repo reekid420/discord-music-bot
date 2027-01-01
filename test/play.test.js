@@ -22,7 +22,7 @@ beforeEach(() => {
       user: { id: 'bot' },
       player: { queues: new Map(), nodes: { create: () => queue }, play },
     },
-    options: { getString: () => 'https://youtu.be/a' },
+    options: { getString: () => 'https://youtu.be/a', getBoolean: () => null },
     reply: vi.fn(),
     deferReply: vi.fn(),
     followUp: vi.fn().mockResolvedValue(),
