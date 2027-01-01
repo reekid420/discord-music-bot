@@ -15,7 +15,7 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 
 - The production host and GitHub `main` have commit `d58b382`, from the evening of December 31, 2026. The [changelog](../CHANGELOG.md) says what is new in it.
 - The bot runs in `/opt/dj-miyabi` as its own user, `miyabi`, with the systemd units in this repo. It can write only to `data/`, `uploads/` and `logs/`.
-- A backup runs every night at 04:30, and then a second copy goes to an NFS share on another machine. [Deployment](deployment.md#backups) says what is in it.
+- A backup runs every night at 04:30, and then a second copy goes to an NFS share on a NAS. [Deployment](deployment.md#backups) says what is in it.
 - Updates go through `dj-miyabi-update` on the server. [Deployment](deployment.md#update-the-live-bot) has the steps.
 - The bot and the dashboard are one process. A restart stops the music in every server and takes the dashboard down for a moment. Music that was playing should then [continue by itself](architecture.md#continuing-after-a-restart).
 - Two Discord servers use it.
