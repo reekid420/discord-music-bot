@@ -1,5 +1,6 @@
 import { state, $, escapeHtml, importResultText, isPlaylistUrl } from './state.js';
 import { request, showError, showNotice } from './api.js';
+import { handleHtml, moveItem, sortableList } from './reorder.js';
 
 export async function loadPlaylists() {
   try {
@@ -32,18 +33,22 @@ function renderPlaylists(playlists) {
   });
 }
 
+let moveCount = 0;
+
 async function openPlaylistDetail(id) {
   state.currentPlaylistId = id;
+  const moveCountBefore = moveCount;
   try {
     const data = await request(`/api/playlists/${id}`);
     if (id !== state.currentPlaylistId) return; // the user went back or opened another
+    if (moveCount !== moveCountBefore) return refreshPlaylist(id); // this has the old order
 
     $('#playlist-detail-name').textContent = data.name;
     $('#playlists-grid').hidden = true;
     $('#playlist-create-btn').hidden = true;
     $('#playlist-detail').hidden = false;
 
-    renderPlaylistTracks(data.tracks || []);
+    receiveTracks(data.tracks || [], id);
   } catch (err) {
     showError(err);
   }
@@ -54,8 +59,23 @@ function refreshPlaylist(id) {
   if (id === state.currentPlaylistId) openPlaylistDetail(id);
 }
 
+const list = $('#playlist-tracks-list');
+
+const receiveTracks = sortableList(list, {
+  drawRows: renderPlaylistTracks,
+  async send(playlistId, { before, from, to }) {
+    const next = moveItem(before, from, to)[to + 1];
+    await request(`/api/playlists/${playlistId}/tracks/${before[from].id}/move`, {
+      method: 'POST',
+      body: { before: next?.id ?? null },
+    });
+    moveCount += 1;
+  },
+  refresh: refreshPlaylist,
+  onError: showError,
+});
+
 function renderPlaylistTracks(tracks) {
-  const list = $('#playlist-tracks-list');
   if (!tracks.length) {
     list.innerHTML = '<p class="empty-state">No tracks in this playlist</p>';
     return;
@@ -65,7 +85,7 @@ function renderPlaylistTracks(tracks) {
     .map(
       (t, i) => `
     <div class="playlist-track-item">
-      <span class="playlist-track-pos">${i + 1}</span>
+      ${handleHtml(i + 1, 'playlist-track-pos')}
       <span class="playlist-track-title">${escapeHtml(t.title)}</span>
       <button class="playlist-track-remove" data-id="${t.id}" title="Remove">✕</button>
     </div>

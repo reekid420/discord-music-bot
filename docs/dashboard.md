@@ -30,7 +30,7 @@ Up to 768 pixels wide, the five views are in a bar at the bottom. While somethin
 
 ### Queue
 
-Shows position, title, artist, length and who asked for it. You can remove a track or shuffle. There is no way to change the order.
+Shows position, title, artist, length and who asked for it. You can remove a track, [change the order](#changing-the-order) or shuffle.
 
 ### Playlists
 
@@ -38,11 +38,19 @@ Each card shows the name, the number of tracks and whether it is public. Open on
 
 - add a song by name or link, also a link to an audio or video file
 - import a playlist or album from YouTube, SoundCloud or Spotify, up to 200 tracks; the page says how many were added, how many were already there and how many were left out
-- remove tracks
+- remove tracks or [change the order](#changing-the-order)
 - play all of it
 - delete it
 
 New playlists made here are public, so slash commands can find them.
+
+### Changing the order
+
+In the queue and in an open playlist, drag a track by the dots and number on its left, with a mouse or a finger. Near the top or bottom of the screen the page scrolls along. Escape puts the track back. With the keyboard, focus the handle and press the up or down arrow. Screen readers hear the new position.
+
+- The new order is what plays, and it is saved. `/replay`, `/playlist play` and `/playlist view` use it too.
+- The list does not change under your finger. If a song ends or someone adds one, you see it after you let go.
+- If the track or its new place has changed meanwhile, for example because a song ended, nothing moves. The page says so and shows the current order.
 
 ### Upload
 
@@ -66,4 +74,4 @@ A small message at the bottom of the page says what went wrong. It goes away aft
 
 ## Code
 
-The page is plain HTML, CSS and ES modules in `src/web/public/`. There is no build step, so reloading the browser shows a change.
+The page is plain HTML, CSS and ES modules in `src/web/public/`. There is no build step, so reloading the browser shows a change. `js/reorder.js` does the dragging for both lists.

@@ -2,8 +2,12 @@ import { EventEmitter } from 'events';
 import { Collection, PermissionsBitField } from 'discord.js';
 import { vi } from 'vitest';
 
+let lastTrackId = 0;
+
+/** Like the real ones, every track has its own id, also when the title is the same. */
 export function fakeTrack(title, extra = {}) {
   return {
+    id: String(++lastTrackId),
     title,
     author: 'Artist',
     duration: '3:00',

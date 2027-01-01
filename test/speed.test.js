@@ -196,6 +196,18 @@ describe('prefetching', () => {
     expect(load.mock.calls).toEqual([['a']]);
   });
 
+  it('fetches a track that was moved to the front after another was prepared', async () => {
+    const load = vi.fn(async () => {});
+    const prefetchNext = createPrefetcher(load);
+    const queue = queueWith('a', 'b');
+    prefetchNext(queue);
+    await settle();
+    queue.tracks.store.reverse();
+    prefetchNext(queue);
+    await settle();
+    expect(load.mock.calls).toEqual([['a'], ['b']]);
+  });
+
   it('runs one lookup at a time for all servers', async () => {
     const finish = [];
     const load = vi.fn(() => new Promise((resolve) => finish.push(resolve)));

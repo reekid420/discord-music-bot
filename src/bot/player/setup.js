@@ -109,6 +109,12 @@ export async function setupPlayer(client) {
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
+  // The dashboard removed, moved or shuffled tracks. It tells the pages itself.
+  client.on('playerQueueEdited', (queue) => {
+    captureQueueSnapshot(queue.guild.id);
+    prefetchNext(queue);
+  });
+
   player.events.on('playerSkip', (queue, track, reason) => {
     guard.onSkip(queue, track, reason);
     if (reason === 'ERR_NO_STREAM') {

@@ -8,6 +8,9 @@ function toIndex(position, queue) {
   return index >= 0 && index < queue.tracks.size ? index : null;
 }
 
+/** The page that asked was looking at an older queue. */
+const QUEUE_CHANGED = { error: 'The queue has just changed. Please try again.' };
+
 /**
  * Queue management routes.
  * @param {import('discord.js').Client} client
@@ -26,7 +29,8 @@ export function queueRoutes(client) {
     res.json({ tracks: serializeQueue(queue) });
   });
 
-  // DELETE /api/queue/:position?guild=<id> — remove track at position
+  // DELETE /api/queue/:position?guild=<id>&id=<track id> — remove track at position.
+  // With `id`, only if that track is still there.
   router.delete('/:position', (req, res) => {
     const guildId = req.query.guild;
     const queue = getGuildQueue(client, guildId);
@@ -35,9 +39,14 @@ export function queueRoutes(client) {
     const index = toIndex(req.params.position, queue);
     if (index === null) return res.status(400).json({ error: 'Invalid position' });
 
+    const { store } = queue.tracks;
+    if (req.query.id !== undefined && store[index].id !== req.query.id) {
+      return res.status(409).json(QUEUE_CHANGED);
+    }
+
     // Not queue.removeTrack(): it removes the first copy of a track queued twice.
-    queue.tracks.store.splice(index, 1);
-    emitQueueUpdate(guildId, queue);
+    store.splice(index, 1);
+    queueEdited(guildId, queue);
     res.json({ success: true });
   });
 
@@ -50,14 +59,16 @@ export function queueRoutes(client) {
     if (!queue) return res.status(404).json({ error: 'No active queue' });
 
     queue.tracks.shuffle();
-    emitQueueUpdate(guildId, queue);
+    queueEdited(guildId, queue);
     res.json({ success: true });
   });
 
-  // POST /api/queue/move — move one track { guild, from, to }, the others keep their order
+  // POST /api/queue/move — move one track { guild, from, to, id, toId }, the others keep
+  // their order. `id` and `toId` are the tracks the page saw at `from` and `to`.
   router.post('/move', (req, res) => {
-    const { guild: guildId, from, to } = req.body ?? {};
+    const { guild: guildId, from, to, id, toId } = req.body ?? {};
     if (!guildId) return res.status(400).json({ error: 'guild required' });
+    if (!id || !toId) return res.status(400).json({ error: 'id and toId required' });
 
     const queue = getGuildQueue(client, guildId);
     if (!queue) return res.status(404).json({ error: 'No active queue' });
@@ -68,14 +79,20 @@ export function queueRoutes(client) {
       return res.status(400).json({ error: 'Invalid positions' });
     }
 
-    // Not queue.moveTrack(), for the same reason.
     const { store } = queue.tracks;
+    if (store[sourceIndex].id !== id || store[targetIndex].id !== toId) {
+      return res.status(409).json(QUEUE_CHANGED);
+    }
+
+    // Not queue.moveTrack(), for the same reason.
     store.splice(targetIndex, 0, ...store.splice(sourceIndex, 1));
-    emitQueueUpdate(guildId, queue);
+    queueEdited(guildId, queue);
     res.json({ success: true });
   });
 
-  function emitQueueUpdate(guildId, queue) {
+  /** Let the bot save the new order and prepare the next track, then tell every page. */
+  function queueEdited(guildId, queue) {
+    client.emit('playerQueueEdited', queue);
     client.io.to(`guild:${guildId}`).emit('queueUpdate', { guildId, queue: serializeQueue(queue) });
   }
 
