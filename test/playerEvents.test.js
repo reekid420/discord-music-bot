@@ -13,12 +13,13 @@ vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: vi.fn() }));
 vi.mock('../src/bot/utils/queuePersist.js', () => ({
   captureQueueSnapshot: vi.fn(),
   clearQueueSnapshot: vi.fn(),
+  keepForReplay: vi.fn(),
   savePlayingQueues: vi.fn(),
 }));
 vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => ({ auto_leave_s: 0 }) }));
 
 const { setupPlayer } = await import('../src/bot/player/setup.js');
-const { captureQueueSnapshot, clearQueueSnapshot, savePlayingQueues } =
+const { captureQueueSnapshot, clearQueueSnapshot, keepForReplay, savePlayingQueues } =
   await import('../src/bot/utils/queuePersist.js');
 const { serializeTrack } = await import('../src/bot/utils/trackDto.js');
 const { castVote, clearVotes, getVoteState } = await import('../src/bot/utils/voteSkip.js');
@@ -35,6 +36,7 @@ beforeEach(async () => {
   ({ events } = await setupPlayer(client));
   captureQueueSnapshot.mockClear();
   clearQueueSnapshot.mockClear();
+  keepForReplay.mockClear();
   queue = {
     guild: { id: 'guild', name: 'Guild', members: { cache: new Map() } },
     metadata: { channel: { send: vi.fn().mockResolvedValue() } },
@@ -118,6 +120,7 @@ describe('the saved queue', () => {
     await settle();
     expect(captureQueueSnapshot).not.toHaveBeenCalled();
     expect(clearQueueSnapshot).not.toHaveBeenCalled();
+    expect(keepForReplay).toHaveBeenCalledExactlyOnceWith('guild');
   });
 
   it('is cleared when the last track played to its end', () => {
@@ -125,6 +128,17 @@ describe('the saved queue', () => {
     events.emit('playerFinish', queue, track);
     events.emit('emptyQueue', queue);
     expect(clearQueueSnapshot).toHaveBeenCalledWith('guild');
+  });
+
+  it('is left to /replay when the bot leaves', () => {
+    events.emit('queueDelete', queue);
+    expect(keepForReplay).toHaveBeenCalledExactlyOnceWith('guild');
+  });
+
+  it('is saved at once on a pause, but not when a paused queue is stopped', () => {
+    events.emit('playerPause', queue);
+    events.emit('playerResume', queue); // the library does this after emptying the queue
+    expect(captureQueueSnapshot).toHaveBeenCalledExactlyOnceWith('guild');
   });
 });
 

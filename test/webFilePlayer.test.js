@@ -11,6 +11,7 @@ vi.mock('../src/bot/utils/logger.js', () => ({ writeVerboseLog: vi.fn() }));
 vi.mock('../src/bot/utils/queuePersist.js', () => ({
   captureQueueSnapshot: vi.fn(),
   clearQueueSnapshot: vi.fn(),
+  keepForReplay: vi.fn(),
 }));
 vi.mock('../src/db/database.js', () => ({ getGuildSettings: () => null }));
 

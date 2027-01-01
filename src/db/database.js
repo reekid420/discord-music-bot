@@ -328,6 +328,30 @@ export function getQueueSnapshot(guildId) {
   }
 }
 
+/** Snapshots of queues that were playing when the bot went down. */
+export function getInterruptedSnapshots() {
+  const rows = getDb().prepare('SELECT * FROM queue_snapshots').all();
+  return rows.flatMap((row) => {
+    try {
+      const snapshot = JSON.parse(row.payload);
+      if (snapshot?.interrupted !== true) return [];
+      return [{ guildId: row.guild_id, savedAt: row.saved_at, snapshot }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Keep a snapshot for /replay, but do not resume it after a restart. */
+export function clearInterruptedMark(guildId) {
+  getDb()
+    .prepare(
+      `UPDATE queue_snapshots SET payload = json_set(payload, '$.interrupted', json('false'))
+       WHERE guild_id = ? AND json_valid(payload)`
+    )
+    .run(guildId);
+}
+
 export function deleteQueueSnapshot(guildId) {
   getDb().prepare('DELETE FROM queue_snapshots WHERE guild_id = ?').run(guildId);
 }

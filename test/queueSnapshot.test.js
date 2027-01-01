@@ -63,6 +63,10 @@ describe('saving the queue', () => {
       position: 42_000,
       tracks: [savedAs('Next'), savedAs('Later')],
       volume: 35,
+      repeatMode: 0,
+      voiceChannelId: null,
+      textChannelId: null,
+      interrupted: true,
     });
   });
 

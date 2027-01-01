@@ -141,9 +141,22 @@ The order was read from `@discord-player/ffmpeg` 7.2.0. The [August 2026 notes](
 
 ## Saved queues
 
-The queue is saved to SQLite when a track starts, is added or is skipped, every 15 seconds while there is a current track, and when the bot shuts down normally. `/replay` loads it again. A queue that plays to its end is deleted, unless its last track failed. `/stop` and a restart keep it.
+The queue is saved to SQLite when a track starts, is added, skipped or paused, every 15 seconds while there is a current track, and when the bot shuts down normally. After a restart it continues by itself, or `/replay` loads it. A queue that plays to its end is deleted, unless its last track failed. `/stop` and a restart keep it.
 
-After a normal restart, `/replay` goes on where the music stopped. After `/stop` or a crash, the position can be up to 15 seconds old. A track stopped in its first 5 seconds starts from the beginning.
+After a normal restart, the music goes on where it stopped. After `/stop` or a crash, the position can be up to 15 seconds old. A track stopped in its first 5 seconds starts from the beginning, and a livestream starts at live.
+
+### Continuing after a restart
+
+After login, `src/bot/player/autoResume.js` continues each queue that was playing when the bot went down, also after a crash. It joins the old voice channel, keeps the volume and loop mode, and says so in the old text channel once there is sound. This needs all of the following. Otherwise the queue waits for `/replay`.
+
+- The queue was playing. One that was paused, stopped or left by the bot does not count.
+- It was saved in the last 15 minutes. That covers an update, a reboot or a short Discord outage. Later, music that starts by itself would surprise people.
+- The voice channel exists, the bot may join and speak there, and a person is in it.
+- Nobody asked for music first, with a command or on the dashboard. The bot gets the stream address before it takes the queue, so a person can still be first during that time.
+
+A queue that brings the bot down is not retried forever. Its mark is removed before the attempt and comes back after one minute of sound. If the bot goes down or is restarted within that minute, the queue waits for `/replay`.
+
+Continued tracks have no requester, so only a DJ can remove them.
 
 ## Leaving an empty channel
 

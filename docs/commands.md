@@ -74,6 +74,8 @@ Adds your vote.
 | `/remove` | Removes the track at that position. 1 is the next track |
 | `/replay` | Loads the last queue, also after a restart. While something is playing it is refused, so use `/stop` first |
 
+After a restart, music that was playing continues by itself if someone is still in the voice channel. `/replay` is for the other cases.
+
 `/replay` continues the interrupted track close to where it stopped. [Saved queues](architecture.md#saved-queues) explains how. The restored tracks count as yours, so you can remove them.
 
 ## Playlists

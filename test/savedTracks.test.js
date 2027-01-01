@@ -146,6 +146,33 @@ describe('queueSavedTracks', () => {
     expect(queue.addTrack).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['before a lookup', ['/1.mp3', '/2.mp3'], 0],
+    ['before the first track is added', [YOUTUBE, `${YOUTUBE}b`], 1],
+  ])('adds nothing if it is no longer wanted %s', async (_name, urls, yes) => {
+    let asked = 0;
+    const isWanted = () => asked++ < yes;
+    expect(
+      await run(
+        urls.map((u) => saved(u)),
+        { isWanted }
+      )
+    ).toMatchObject({ added: 0 });
+    expect(queue.addTrack).not.toHaveBeenCalled();
+    expect(queue.node.play).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(queue.tasksQueue.release).toHaveBeenCalledTimes(yes));
+  });
+
+  it('keeps going once the first track is queued', async () => {
+    let wanted = true;
+    queue.addTrack.mockImplementationOnce((track) => {
+      queue.added.push(track);
+      wanted = false;
+    });
+    const list = ['/1.mp3', '/2.mp3'].map((u) => saved(u));
+    expect(await run(list, { isWanted: () => wanted })).toMatchObject({ added: 2 });
+  });
+
   it('treats a stop while waiting for the queue as cancelled', async () => {
     queue.tasksQueue.acquire = () => ({
       getTask: async () => {
@@ -174,6 +201,10 @@ it('saves the position and track details of queues that are playing', () => {
     position: 42_000,
     tracks: [],
     volume: 70,
+    repeatMode: undefined,
+    voiceChannelId: 'vc',
+    textChannelId: null,
+    interrupted: true,
   });
 });
 
@@ -230,6 +261,16 @@ describe('commands', () => {
         ? player.search.mock.calls[0][1].requestedBy
         : queue.added[0].requestedBy;
     expect(requester).toBe(i.user);
+  });
+
+  it('/replay starts a livestream at live', async () => {
+    db.getQueueSnapshot.mockReturnValue({
+      current: { url: YOUTUBE, title: 'Live', durationMs: 0 },
+      position: 600_000,
+      tracks: [],
+    });
+    await execute('replay', interaction());
+    expect(queue.node.play).toHaveBeenCalledExactlyOnceWith(null, undefined);
   });
 
   it.each([

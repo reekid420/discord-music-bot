@@ -53,7 +53,7 @@ It asks y/n before each step. With `--accept-all` it answers yes to everything. 
 
 If step 4 or 5 fails, the script goes back to the old version and starts it. It does not put the database back. It stops before changing anything when files were edited by hand, or when the copy has commits that are not on GitHub.
 
-Queues are saved. People can bring theirs back with `/replay`.
+A queue that was playing [continues by itself](architecture.md#continuing-after-a-restart) if someone is still in the voice channel. People can bring back the others with `/replay`.
 
 ## Backups
 

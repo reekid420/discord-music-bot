@@ -1,3 +1,16 @@
+/** @type {Set<string>} servers where a person asked for music since the start */
+const requested = new Set();
+
+/** A person asked for music here, so the bot no longer resumes a queue by itself. */
+export function noteRequest(guildId) {
+  requested.add(guildId);
+}
+
+/** Whether a person asked for music in this server since the bot started. */
+export function wasRequested(guildId) {
+  return requested.has(guildId);
+}
+
 /**
  * Make sure a song request plays in the requester's own voice channel.
  *
@@ -9,6 +22,12 @@
  * @returns {string | null} Why the request is refused, or null to go ahead
  */
 export function claimVoiceChannel(interaction, vc) {
+  const refusal = findRefusal(interaction, vc);
+  if (!refusal) noteRequest(interaction.guild.id);
+  return refusal;
+}
+
+function findRefusal(interaction, vc) {
   const { client, guild } = interaction;
   const queue = client.player.queues.get(guild.id);
   const current = guild.members.cache.get(client.user.id)?.voice?.channel ?? queue?.channel;

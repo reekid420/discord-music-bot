@@ -1,11 +1,8 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { getMemberVoiceChannel } from '../utils/permissions.js';
 import { getQueueSnapshot } from '../../db/database.js';
-import { queueOptions } from '../utils/queueOptions.js';
-import { queueSavedTracks } from '../player/savedTracks.js';
+import { restoreSnapshot } from '../utils/queuePersist.js';
 import { claimVoiceChannel } from '../utils/voiceClaim.js';
-
-const MIN_RESUME_MS = 5_000;
 
 export const data = new SlashCommandBuilder()
   .setName('replay')
@@ -41,26 +38,19 @@ export async function execute(interaction) {
 
   await interaction.deferReply();
 
-  const saved = [snapshot.current, ...(snapshot.tracks || [])].filter((t) => t?.url);
-  if (saved.length === 0) {
+  const { total, added, cancelled, first } = await restoreSnapshot(
+    interaction.client.player,
+    vc,
+    snapshot,
+    {
+      metadata: { channel: interaction.channel, guild: interaction.guild },
+      requestedBy: interaction.user,
+    }
+  );
+
+  if (total === 0) {
     return interaction.followUp({ content: '❌ Saved queue is empty.' });
   }
-
-  // Continue the interrupted track near where it left off
-  const interrupted = snapshot.current?.url && snapshot.position > MIN_RESUME_MS;
-  const { added, cancelled, first } = await queueSavedTracks({
-    player: interaction.client.player,
-    vc,
-    nodeOptions: queueOptions(
-      interaction.guildId,
-      { channel: interaction.channel, guild: interaction.guild },
-      snapshot.volume || 80
-    ),
-    saved,
-    requestedBy: interaction.user,
-    startAt: interrupted ? Math.floor(snapshot.position) : 0,
-  });
-
   if (cancelled) {
     return interaction.followUp({ content: '⏹️ Playback request cancelled.' });
   }
@@ -74,7 +64,7 @@ export async function execute(interaction) {
     .setColor(0x7c3aed)
     .setTitle('🔁 Queue Restored')
     .setDescription(
-      `Restored **${added}/${saved.length}** tracks.` +
+      `Restored **${added}/${total}** tracks.` +
         (first ? `\n\n▶️ Resuming: [${first.title}](${first.url})` : '')
     )
     .setTimestamp();
