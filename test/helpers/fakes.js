@@ -140,12 +140,13 @@ export function fakeMember({ id = 'user', guild, permissions = [], roles = [], i
 }
 
 /** A slash command call. Everything sent back to the user is collected in `replies`. */
-export function fakeInteraction({ client, member, subcommand = null, options = {} }) {
+export function fakeInteraction({ client, member, subcommand = null, options = {}, id = 'command' }) {
   const replies = [];
   const respond = async (payload) => {
     replies.push(typeof payload === 'string' ? { content: payload } : payload);
   };
   const interaction = {
+    id,
     client,
     member,
     user: member.user,
@@ -161,7 +162,9 @@ export function fakeInteraction({ client, member, subcommand = null, options = {
       getSubcommand: () => subcommand,
       getString: (name) => options[name] ?? null,
       getInteger: (name) => options[name] ?? null,
+      getBoolean: (name) => options[name] ?? null,
     },
+    isChatInputCommand: () => true,
     deferReply: vi.fn(async () => {
       interaction.deferred = true;
     }),
@@ -173,4 +176,19 @@ export function fakeInteraction({ client, member, subcommand = null, options = {
     editReply: vi.fn(respond),
   };
   return interaction;
+}
+
+/** A click on a button or menu of a message. `values` are the chosen options. */
+export function fakeClick({ client, member, customId, values }) {
+  const click = fakeInteraction({ client, member, id: 'click' });
+  return Object.assign(click, {
+    customId,
+    values,
+    isChatInputCommand: () => false,
+    isMessageComponent: () => true,
+    update: vi.fn(async (payload) => {
+      click.replied = true;
+      click.replies.push(payload);
+    }),
+  });
 }

@@ -93,6 +93,7 @@ The checks are in `src/bot/utils/mediaCheck.js` and `src/bot/utils/webFile.js`. 
 
 - `/play` joins the voice channel while the song is still being looked up. If the lookup fails, it leaves again.
 - A search for words gets the best match and its stream address in one yt-dlp run.
+- With `choose`, `/play` lists 5 results without their stream addresses and does not join early. The picked track goes to the player as it was found, so only its stream address is looked up then.
 - A YouTube or TikTok lookup is kept for an hour. A YouTube stream address is kept until 10 minutes before it expires. Both are only in memory.
 - While a track plays, the bot gets the address of the next YouTube track, in `src/bot/player/prefetch.js`.
 - Saved playlists and `/replay` build YouTube, SoundCloud and TikTok tracks from stored details, in `src/bot/player/savedTracks.js`. Other tracks, and tracks without a stored length, are looked up.

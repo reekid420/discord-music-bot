@@ -39,7 +39,9 @@ export function progressBar(current, total, length = 20) {
  */
 export function truncate(text, max = 50) {
   if (!text) return '';
-  return text.length > max ? text.slice(0, max - 3) + '...' : text;
+  if (text.length <= max) return text;
+  // Discord refuses half an emoji
+  return text.slice(0, max - 3).replace(/[\uD800-\uDBFF]$/, '') + '...';
 }
 
 /**
