@@ -78,7 +78,7 @@ cp -n /var/backups/dj-miyabi/uploads/* uploads/ && chown miyabi:miyabi uploads/*
 systemctl start dj-miyabi
 ```
 
-These steps have not been run on the live bot. The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
+These steps worked on a test copy. They have not been needed on the live bot. The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
 
 ## Register slash commands
 

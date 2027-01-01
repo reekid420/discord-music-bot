@@ -24,14 +24,14 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 
 - Lint is clean at `d58b382`, and all 756 tests pass on Node 26.15. That is 707 Vitest tests and 49 in plain Node. [Development](development.md#what-the-tests-cover) says what they cover.
 - When Discord is unreachable at boot, the bot exits and systemd starts it again after 10 seconds. The logs since November 11 show this eight times, and it recovered every time.
-- On the production host, sound was ready about 6 to 7 seconds after `/play`, down from 10 to 19. This was measured at `d2f2196`, without a person listening in Discord. Nobody has measured Spotify links since they play from YouTube.
+- On the production host, sound was ready about 6 to 7 seconds after `/play`, down from 10 to 19. This was measured at `d2f2196`, without a person listening in Discord. Spotify and Apple Music links took about 8 seconds there at `d58b382`, because the bot searches YouTube first.
 
 ### What is not proven
 
 - Sound in a real Discord voice channel. Nobody has played a song there since the updates of December 31.
 - The song menu of `/play choose`, continuing after a restart, and dragging on a real phone. The tests cover the code, but no person has tried them.
 - The rest of the dashboard on a real phone, above all the bottom bar and the progress bar.
-- Putting back a backup. The [steps](deployment.md#backups) were written but not run on the live bot.
+- Putting back a backup on the live bot. The [steps](deployment.md#backups) worked on a test copy on December 31, 2026.
 - Going back to an older version by hand. [Deployment](deployment.md#go-back-to-an-older-version) has the steps.
 - Why `/play` answered Discord too late on December 19. That stopped the bot then. A late answer is now only logged.
 
@@ -51,9 +51,8 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 No work is in progress. All [plans](../plans/README.md) are done and live.
 
 1. Get the answers above and fix what the owner reports.
-2. Put a backup back on a test copy, to prove the steps.
-3. Ask the owner where a second copy of the backups can go. They are on the same disk as the bot.
-4. Fix the bugs in [known issues](known-issues.md). Failed tracks that are not reported in Discord for a queue started from the dashboard are a good first one.
+2. Ask the owner where a second copy of the backups can go. They are on the same disk as the bot.
+3. Fix the bugs in [known issues](known-issues.md). Failed tracks that are not reported in Discord for a queue started from the dashboard are a good first one.
 
 ## What the owner has decided
 
