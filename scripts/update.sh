@@ -108,7 +108,7 @@ main() {
     exit 0
   fi
 
-  if pgrep -x ffmpeg >/dev/null; then say "Music is playing right now. It stops for a moment."; fi
+  if pgrep -x ffmpeg >/dev/null; then say "Music is playing right now. It stops, and continues by itself after the restart."; fi
   ask "Restart the bot now?" || { say "Stopped. Nothing was changed."; exit 0; }
 
   # ─── Install ───
