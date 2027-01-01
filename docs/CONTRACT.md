@@ -67,7 +67,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Requests from the page and their error messages | `src/web/public/js/api.js` |
 | Updating the live bot | `scripts/update.sh` |
 | Checking a new version before it starts | `scripts/check-install.mjs` |
-| Backups | `scripts/backup.mjs` |
+| Backups | `scripts/backup.mjs`, `scripts/copy-backups.mjs` |
 | Fakes for tests | `test/helpers/` |
 
 ## Signing in
@@ -264,6 +264,7 @@ They come from `.env`. [`.env.example`](../.env.example) is the template.
 | `DB_PATH` | `./data/miyabi.db` | Database file |
 | `UPLOADS_DIR` | `./uploads` | Uploaded audio |
 | `BACKUP_DIR` | `./backups` | Where `scripts/backup.mjs` saves. The bot itself does not use it |
+| `BACKUP_COPY_TO` | none | `nfs://` address of a folder for a second copy, used by `scripts/copy-backups.mjs` |
 | `YOUTUBE_COOKIES_FILE` | none | Netscape cookie file for YouTube |
 | `TIKTOK_COOKIES_FILE` | none | Netscape cookie file for age-restricted TikToks |
 | `FFMPEG_BIN` | `ffmpeg` | ffmpeg for `/extract` and for files from other websites. `ffprobe` must be next to it. The systemd unit sets it. [Architecture](architecture.md#ffmpeg) explains playback |

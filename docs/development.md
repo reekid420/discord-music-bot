@@ -17,13 +17,14 @@ Do the [setup](setup.md) first if you want to run the whole bot. The checks need
 
 ## What the tests cover
 
-`npm test` runs 756 tests: 707 in Vitest and 49 in plain Node.
+`npm test` runs 761 tests: 707 in Vitest and 54 in plain Node.
 
 | Files in `test/` | Cover |
 | --- | --- |
 | `boot.test.mjs`, `imports.test.mjs` | Exit status when login or player setup fails; every command, event and route file loads in plain Node |
 | `deployCommands.test.mjs` | Registering commands, and its exit status |
 | `backup.test.mjs` | Backups of a database that is in use, and which old ones are removed |
+| `copyBackups.test.mjs` | The second copy on a share, with stand-ins for the NFS programs |
 | `updateScript.test.mjs` | The update script with a real git repo and fake server programs: refusing steps, and going back when the new version fails |
 | `auth`, `loginLimiter`, `dashboardAccess`, `dashboardSocket` | Login, sessions, the login limit, and that every route and the live connection need a session |
 | `apiErrors` | Answers to a missing or unreadable body and to unknown addresses |

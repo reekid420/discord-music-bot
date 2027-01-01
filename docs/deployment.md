@@ -60,7 +60,7 @@ A queue that was playing [continues by itself](architecture.md#continuing-after-
 
 `dj-miyabi-backup.timer` saves the database and the uploaded songs every night at 04:30 to `BACKUP_DIR`. It is safe while the bot runs, and each copy is checked. It keeps the newest 14, plus 5 from before updates. `.env` and the cookie files are not in it.
 
-The backups are on the same disk as the bot. They help after a mistake or a damaged file, and not after a broken disk. Copy them to another machine for that.
+These backups are on the same disk as the bot. They help after a mistake or a damaged file, and not after a broken disk. The [second copy](#second-copy-on-an-nfs-share) is for that.
 
 ```bash
 systemctl start dj-miyabi-backup                       # make one now
@@ -79,6 +79,27 @@ systemctl start dj-miyabi
 ```
 
 These steps worked on a test copy. They have not been needed on the live bot. The `-wal` and `-shm` files belong to the old database. Left in place, they would damage the one you put back.
+
+### Second copy on an NFS share
+
+After each nightly backup, `dj-miyabi-backup-copy` copies what is new to a folder on an NFS share, and reads it back to compare. It needs no mount, so it also works in a container that may not mount anything. To turn it on:
+
+1. Make a folder on the share with a folder `uploads` in it.
+2. Install the programs and the unit, as root:
+
+```bash
+apt install libnfs-utils
+echo 'BACKUP_COPY_TO=nfs://<server>/<export>/<folder>' >> .env
+cp dj-miyabi-backup-copy.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl start dj-miyabi-backup-copy
+journalctl -u dj-miyabi-backup-copy -n 5 --no-pager
+```
+
+- It never changes or deletes anything on the share, so old databases stay there until you remove them. They are small.
+- If the share is away, it tries again every 30 minutes, 12 times a day at most. The next night also copies what is missing.
+- The share must accept NFS version 3. Version 4 failed on a share that refuses changes to file permissions.
+- The bot itself cannot open the share when that only accepts ports below 1024, which is the usual setting. Only this unit may use those ports.
 
 ## Register slash commands
 

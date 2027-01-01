@@ -1,0 +1,26 @@
+[Unit]
+Description=Copy the DJ Miyabi backups to an NFS share
+Wants=network-online.target
+After=network-online.target
+# dj-miyabi-backup.service starts this. If the share is away, try again for some hours.
+StartLimitIntervalSec=1d
+StartLimitBurst=12
+
+[Service]
+Type=oneshot
+Restart=on-failure
+RestartSec=30min
+User=miyabi
+Group=miyabi
+WorkingDirectory=/opt/dj-miyabi
+ExecStart=/usr/bin/node scripts/copy-backups.mjs
+
+# NFS servers only accept ports below 1024. The bot itself may not use those.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

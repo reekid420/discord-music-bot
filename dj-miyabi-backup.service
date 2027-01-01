@@ -1,5 +1,7 @@
 [Unit]
 Description=Back up the DJ Miyabi database and uploads
+# Makes the second copy, if BACKUP_COPY_TO is set in .env
+OnSuccess=dj-miyabi-backup-copy.service
 
 [Service]
 Type=oneshot

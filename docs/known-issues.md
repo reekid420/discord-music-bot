@@ -43,7 +43,7 @@ Updated December 31, 2026, for commit `d58b382`. Remove an entry in the same cha
 - YouTube returns nothing for some explicit searches, even with cookies. `/play` tries SoundCloud then.
 - Spotify and Apple Music links play the best match on YouTube, which can be the wrong recording. If YouTube has nothing that can be opened, a SoundCloud match plays, and that can be another version.
 - A linked SoundCloud song that is encrypted cannot play. SoundCloud gives it only to its own website and app, and the bot says so. Some others play only as a 30-second preview.
-- Backups are on the same disk as the bot. They do not help when that disk breaks.
+- Nobody is told when a backup or its second copy fails. The [log](deployment.md#backups) says so.
 - A YouTube playlist stops at 100 tracks, and so does a Spotify playlist without an API key. The bot does not say so.
 - `/playlist add` and the dashboard's import take at most 200 tracks at a time, always the first ones.
 - A livestream cannot be moved forward or back in the dashboard.

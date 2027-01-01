@@ -15,14 +15,14 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 
 - The production host and GitHub `main` have commit `d58b382`, from the evening of December 31, 2026. The [changelog](../CHANGELOG.md) says what is new in it.
 - The bot runs in `/opt/dj-miyabi` as its own user, `miyabi`, with the systemd units in this repo. It can write only to `data/`, `uploads/` and `logs/`.
-- A backup runs every night at 04:30. [Deployment](deployment.md#backups) says what is in it.
+- A backup runs every night at 04:30, and then a second copy goes to an NFS share on another machine. [Deployment](deployment.md#backups) says what is in it.
 - Updates go through `dj-miyabi-update` on the server. [Deployment](deployment.md#update-the-live-bot) has the steps.
 - The bot and the dashboard are one process. A restart stops the music in every server and takes the dashboard down for a moment. Music that was playing should then [continue by itself](architecture.md#continuing-after-a-restart).
 - Two Discord servers use it.
 
 ### What you can rely on
 
-- Lint is clean at `d58b382`, and all 756 tests pass on Node 26.15. That is 707 Vitest tests and 49 in plain Node. [Development](development.md#what-the-tests-cover) says what they cover.
+- Lint is clean at `d58b382`, and all tests pass on Node 26.15: 707 in Vitest, and 54 in plain Node with the ones for the second copy of the backups. [Development](development.md#what-the-tests-cover) says what they cover.
 - When Discord is unreachable at boot, the bot exits and systemd starts it again after 10 seconds. The logs since November 11 show this eight times, and it recovered every time.
 - On the production host, sound was ready about 6 to 7 seconds after `/play`, down from 10 to 19. This was measured at `d2f2196`, without a person listening in Discord. Spotify and Apple Music links took about 8 seconds there at `d58b382`, because the bot searches YouTube first.
 
@@ -51,8 +51,7 @@ Updated December 31, 2026, about 9:37 PM Eastern. If this page disagrees with `s
 No work is in progress. All [plans](../plans/README.md) are done and live.
 
 1. Get the answers above and fix what the owner reports.
-2. Ask the owner where a second copy of the backups can go. They are on the same disk as the bot.
-3. Fix the bugs in [known issues](known-issues.md). Failed tracks that are not reported in Discord for a queue started from the dashboard are a good first one.
+2. Fix the bugs in [known issues](known-issues.md). Failed tracks that are not reported in Discord for a queue started from the dashboard are a good first one.
 
 ## What the owner has decided
 
@@ -67,6 +66,7 @@ No work is in progress. All [plans](../plans/README.md) are done and live.
 - December 31, 2026: no custom reader for Apple Music albums and playlists for now. They [do not work](known-issues.md#playback-and-commands).
 - December 31, 2026: he approved the phone layout and the name DJ Miyabi on the dashboard.
 - December 31, 2026, evening: he approved six features: an own user for the bot, regular backups, continuing after a restart, drag to reorder, a choice of search results in `/play`, and an update script.
+- December 31, 2026, evening: the second copy of the backups goes to an NFS share he chose.
 - December 31, 2026, evening: the choice of search results is an option that is off by default.
 - December 31, 2026, evening: updates go through the update script.
 - December 31, 2026, evening: registering the slash commands was approved for that round only. The rule is still to ask first.
