@@ -46,12 +46,14 @@ it('/remove removes the chosen copy of a track that is queued twice', async () =
   await run('remove');
   expect(queue.tracks.store).toEqual([song, other]);
   expect(emit).toHaveBeenCalledWith('playerQueueUpdate', 'guild', queue);
+  expect(emit).toHaveBeenCalledWith('playerQueueEdited', queue);
 });
 
 it('/shuffle updates the dashboard', async () => {
   await run('shuffle');
   expect(queue.tracks.shuffle).toHaveBeenCalled();
   expect(emit).toHaveBeenCalledWith('playerQueueUpdate', 'guild', queue);
+  expect(emit).toHaveBeenCalledWith('playerQueueEdited', queue);
 });
 
 describe('player settings update the dashboard', () => {

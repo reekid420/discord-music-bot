@@ -50,6 +50,7 @@ export async function execute(interaction) {
 
   // Not queue.removeTrack(): it removes the first copy of a track queued twice.
   queue.tracks.store.splice(position - 1, 1);
+  interaction.client.emit('playerQueueEdited', queue);
   interaction.client.emit('playerQueueUpdate', interaction.guildId, queue);
   await interaction.reply(`🗑️ Removed **${track.title}** from position ${position}.`);
 }

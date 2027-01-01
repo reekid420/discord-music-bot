@@ -204,7 +204,7 @@ The handshake checks the same session cookie and fails with `unauthorized` witho
 
 The track in `trackStart` comes from `serializeTrack`, like every other track. The page asks for the full state after it.
 
-Inside the process these are emitted on the Discord client. `src/bot/player/setup.js` sends them all, `/remove` and `/shuffle` send `playerQueueUpdate`, and `src/web/server.js` listens. `playerQueueEdited` goes the other way: the queue routes send it and `setup.js` listens.
+Inside the process these are emitted on the Discord client. `src/bot/player/setup.js` sends them all, `/remove` and `/shuffle` send `playerQueueUpdate`, and `src/web/server.js` listens. `playerQueueEdited` goes the other way: the queue routes, `/remove` and `/shuffle` send it, and `setup.js` listens.
 
 | Event | Arguments |
 | --- | --- |

@@ -127,7 +127,7 @@ export async function setupPlayer(client) {
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
-  // The dashboard removed, moved or shuffled tracks. It tells the pages itself.
+  // Someone removed, moved or shuffled tracks. Who emits this also tells the pages.
   client.on('playerQueueEdited', (queue) => {
     captureQueueSnapshot(queue.guild.id);
     prefetchNext(queue);
