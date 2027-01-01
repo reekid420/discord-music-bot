@@ -64,7 +64,7 @@ sudo journalctl -u dj-miyabi -n 50 --no-pager
 
 7. Look for `[Ready] Logged in as ...`. Then play something and open the dashboard.
 
-Queues are saved. People can bring theirs back with `/replay`.
+A queue that was playing [continues by itself](architecture.md#continuing-after-a-restart) if someone is still in the voice channel. People can bring back the others with `/replay`.
 
 ## Register slash commands
 

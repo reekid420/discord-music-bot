@@ -20,7 +20,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | One slash command each | `src/bot/commands/*.js` |
 | Running a command and catching its errors | `src/bot/events/interactionCreate.js` |
 | Leaving an empty channel, also checked when a track starts; dropping votes of people who leave | `src/bot/events/voiceStateUpdate.js` |
-| Bot status text | `src/bot/events/ready.js` |
+| Bot status text, and continuing queues after login | `src/bot/events/ready.js` |
 | Player, extractor order, player events | `src/bot/player/setup.js` |
 | Switch to the normal YouTube address when HLS gives no sound for 6 s | `src/bot/player/hlsTimeout.js` |
 | Failed tracks, one more try, notices in the text channel | `src/bot/player/playbackGuard.js` |
@@ -37,13 +37,14 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Kept lookups | `src/bot/player/ExpiringCache.js` |
 | Saving and restoring tracks without a lookup | `src/bot/player/savedTracks.js` |
 | Joining voice during a lookup | `src/bot/utils/earlyJoin.js` |
-| Requests from another voice channel | `src/bot/utils/voiceClaim.js` |
+| Requests from another voice channel, and whether someone asked for music since the start | `src/bot/utils/voiceClaim.js` |
 | Downloads for `/extract`, and their limits | `src/bot/utils/extractMedia.js` |
 | Running yt-dlp for playback, and its time limits | `src/bot/utils/ytdlp.js` |
 | Track object | `src/bot/utils/trackDto.js` |
 | DJ and voice channel checks | `src/bot/utils/permissions.js` |
 | Vote skip | `src/bot/utils/voteSkip.js` |
 | Saved queues | `src/bot/utils/queuePersist.js` |
+| Continuing a queue after a restart | `src/bot/player/autoResume.js` |
 | Choosing a search engine, playlist links | `src/bot/utils/urlHelpers.js` |
 | Retrying on SoundCloud | `src/bot/utils/searchFallback.js` |
 | Lyrics lookup | `src/bot/utils/lyrics.js` |
@@ -232,7 +233,7 @@ One SQLite file in WAL mode. [`src/db/schema.sql`](../src/db/schema.sql) has the
 | `playlist_tracks` | `id`, `playlist_id`, `title`, `url`, `duration_ms`, `thumbnail`, `track_order`, `added_at` | Deleted with the playlist. The same track can be in it twice |
 | `local_files` | `id`, `filename`, `filepath`, `title`, `duration_ms`, `uploaded_at` | `filepath` is an absolute path |
 | `sessions` | `token`, `created_at`, `expires_at` | Dashboard sign-ins. Never print these rows |
-| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume}`, with `position` in ms. A track is `{url, title, author, thumbnail, durationMs}`. Older rows have only `url` and `title` |
+| `queue_snapshots` | `guild_id`, `payload`, `saved_at` | One saved queue per server. The payload is JSON: `{current, position, tracks, volume, repeatMode, voiceChannelId, textChannelId, interrupted}`, with `position` in ms. Only a queue with `interrupted: true` continues by itself. A track is `{url, title, author, thumbnail, durationMs}`. Older rows lack the last four fields, and the oldest tracks have only `url` and `title` |
 
 ## Environment variables
 

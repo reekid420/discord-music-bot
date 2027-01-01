@@ -1,5 +1,6 @@
 import { queueOptions } from '../bot/utils/queueOptions.js';
 import { serializeTrack } from '../bot/utils/trackDto.js';
+import { noteRequest } from '../bot/utils/voiceClaim.js';
 
 export { serializeTrack };
 
@@ -30,12 +31,13 @@ export function getGuildQueue(client, guildId) {
 }
 
 /**
- * Resolve the voice channel playback should target:
+ * Resolve the voice channel for someone who pressed play on the dashboard:
  * prefer the bot's current channel, else the first with human listeners.
  * @param {import('discord.js').Client} client
  * @param {import('discord.js').Guild} guild
  */
 export async function resolveVoiceChannel(client, guild) {
+  noteRequest(guild.id);
   const botMember =
     guild.members.cache.get(client.user.id) ||
     (await guild.members.fetch(client.user.id).catch(() => null));

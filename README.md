@@ -7,7 +7,7 @@ A Discord music bot you host yourself, with a web dashboard. It plays YouTube, S
 - 17 slash commands for playback, voting, playlists, lyrics and downloads
 - A dashboard with the queue, player controls, playlists, uploads and settings
 - A DJ role, and vote skipping for everyone else
-- Queues that can be loaded again after a restart
+- Music that continues by itself after a restart
 
 To run your own, follow [setup](docs/setup.md).
 

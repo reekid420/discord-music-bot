@@ -85,18 +85,21 @@ async function lookUp(player, saved, requestedBy) {
 /**
  * Add tracks, starting the first one if nothing plays. Returns once they are
  * queued; like player.play(), later requests wait until the first has started.
+ * @returns {Promise<boolean>} false if they were no longer wanted
  */
-async function enqueue(queue, vc, tracks, startAt) {
+async function enqueue(queue, vc, tracks, startAt, isWanted) {
   await queue.tasksQueue.acquire().getTask();
   let starting;
   try {
     if (!queue.channel) await queue.connect(vc);
+    if (!isWanted()) return false;
     const [first, ...rest] = tracks;
     queue.addTrack(first);
     if (!queue.isPlaying()) {
       starting = queue.node.play(null, startAt > 0 ? { seek: startAt } : undefined);
     }
     if (rest.length > 0) queue.addTrack(rest);
+    return true;
   } finally {
     Promise.resolve(starting)
       .catch((err) => console.error(`[Player] Could not start: ${err.message}`))
@@ -115,6 +118,8 @@ async function enqueue(queue, vc, tracks, startAt) {
  * @param {SavedTrack[]} request.saved
  * @param {import('discord.js').User} [request.requestedBy]
  * @param {number} [request.startAt] Where to start the first track, in milliseconds
+ * @param {() => boolean} [request.isWanted] Asked until the first track is queued. After
+ *   false nothing is added
  * @returns {Promise<{ added: number, cancelled: boolean, first: Track | null }>}
  */
 export async function queueSavedTracks({
@@ -124,26 +129,28 @@ export async function queueSavedTracks({
   saved,
   requestedBy,
   startAt = 0,
+  isWanted = () => true,
 }) {
   const joining = await joinEarly(player, vc, nodeOptions);
   const { queue } = joining;
   let added = 0;
   let first = null;
   let ready = [];
+  const stillWanted = () => first !== null || isWanted();
 
   /** @param {Track[]} tracks @param {number} count how many saved tracks these are */
   async function add(tracks, count) {
     if (tracks.length === 0) return;
     // Only the first saved track was interrupted, not one that replaces it
     const seek = tracks[0].url === saved[0].url ? startAt : 0;
-    await enqueue(queue, vc, tracks, first ? 0 : seek);
+    if (!(await enqueue(queue, vc, tracks, first ? 0 : seek, stillWanted))) return;
     first ??= tracks[0];
     added += count;
   }
 
   try {
     for (const item of saved) {
-      if (queue.deleted) break;
+      if (queue.deleted || !stillWanted()) break;
       const track = restoreTrack(player, item, requestedBy);
       if (track) {
         ready.push(track);

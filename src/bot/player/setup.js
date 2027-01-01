@@ -12,11 +12,13 @@ import { WebFileExtractor } from './WebFileExtractor.js';
 import {
   captureQueueSnapshot,
   clearQueueSnapshot,
+  keepForReplay,
   savePlayingQueues,
 } from '../utils/queuePersist.js';
 import { serializeTrack } from '../utils/trackDto.js';
 import { clearVotes } from '../utils/voteSkip.js';
 import { checkAutoLeave } from '../events/voiceStateUpdate.js';
+import { announceResume } from './autoResume.js';
 import { createHlsTimeout } from './hlsTimeout.js';
 import { createPrefetcher } from './prefetch.js';
 import { createPlaybackGuard, sendNotice } from './playbackGuard.js';
@@ -88,12 +90,17 @@ export async function setupPlayer(client) {
   player.events.on('playerStart', (queue, track) => {
     clearVotes(queue.guild.id);
     if (guard.onStart(queue, track)) return;
+    announceResume(queue, track); // before saving, which depends on it
     checkAutoLeave(client, queue.guild);
     console.log(`[Player] Now playing: ${track.title} in ${queue.guild.name}`);
     captureQueueSnapshot(queue.guild.id);
     prefetchNext(queue);
     client.emit('playerTrackStart', queue.guild.id, serializeTrack(track), queue);
   });
+
+  // A paused queue is not resumed after a restart, so save the change at once.
+  // Not on playerResume: stopping a paused queue emits it with the tracks gone.
+  player.events.on('playerPause', (queue) => captureQueueSnapshot(queue.guild.id));
 
   player.events.on('audioTrackAdd', (queue, track) => {
     console.log(`[Player] Track added: ${track.title}`);
@@ -123,6 +130,7 @@ export async function setupPlayer(client) {
   // Every way of leaving (stop, kick, auto-leave, voice timeout) deletes the queue.
   player.events.on('queueDelete', (queue) => {
     console.log(`[Player] Left ${queue.guild.name}`);
+    keepForReplay(queue.guild.id);
     clearVotes(queue.guild.id);
     client.emit('playerDisconnect', queue.guild.id);
   });
@@ -131,7 +139,8 @@ export async function setupPlayer(client) {
     console.log(`[Player] Queue empty in ${queue.guild.name}`);
     // Queue finished naturally — drop the snapshot so /replay doesn't
     // resurrect a finished queue. (Manual /stop and a failed track keep it.)
-    if (!guard.lastTrackFailed(queue)) clearQueueSnapshot(queue.guild.id);
+    if (guard.lastTrackFailed(queue)) keepForReplay(queue.guild.id);
+    else clearQueueSnapshot(queue.guild.id);
     client.emit('playerQueueUpdate', queue.guild.id, queue);
   });
 
