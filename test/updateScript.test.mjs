@@ -123,7 +123,7 @@ test('does nothing when everything is up to date', (t) => {
   const s = setup(t);
   const result = s.run();
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Nothing to install/);
+  assert.match(result.output, /Nothing installed/);
   assert.doesNotMatch(s.log(), /stop|pnpm/);
 });
 

@@ -11,7 +11,7 @@ YTDLP=node_modules/youtube-dl-exec/bin/yt-dlp
 UNITS=${SYSTEMD_UNITS_DIR:-/etc/systemd/system} # the tests use another folder
 ACCEPT_ALL=no
 
-say() { printf '%s\n' "$*"; }
+say() { printf '%s\n' "$@"; }
 stop() { say "$*" >&2; exit 1; }
 
 ask() {
@@ -104,7 +104,7 @@ main() {
   fi
 
   if [ $code = no ] && [ $ytdlp = no ]; then
-    say "Nothing to install. The bot was not touched."
+    say "Nothing installed. The bot was not touched."
     exit 0
   fi
 
