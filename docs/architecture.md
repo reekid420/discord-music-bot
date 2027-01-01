@@ -58,7 +58,7 @@ The dashboard is up before the login finishes. Until then the server list answer
 
 The extractors are registered in this order in `src/bot/player/setup.js`. The first one that accepts the query handles it. `WebFileExtractor` has the lowest priority, so it is always tried last.
 
-1. The defaults from `@discord-player/extractor`, without its extractor for files. `SpotifyLinkExtractor` takes the place of the Spotify one
+1. The defaults from `@discord-player/extractor`, without its extractor for files. `SoundCloudOpenExtractor` and `SpotifyLinkExtractor` take the place of the SoundCloud and Spotify ones
 2. `WebFileExtractor`
 3. `TikTokExtractor`
 4. `YoutubeDlpExtractor`
@@ -68,6 +68,7 @@ To change the order, change the `loadMulti` and `register` calls there.
 - **Plain text** goes to YouTube search. This keeps YouTube's automatic mixes out of the queue. If YouTube finds nothing, `/play` tries SoundCloud once and says so.
 - **YouTube** goes through yt-dlp, which returns a direct stream address. A playlist stops at 100 tracks. For a video with an ad, YouTube refuses the normal address for some seconds. If that wait is over a second, the bot uses YouTube's HLS audio, which works at once. If there is none, it waits for at most 15 seconds.
 - **TikTok** handles videos, short links and sound pages. For a sound page it reads TikTok's public embed page, checks up to 5 videos and queues up to 3.
+- **SoundCloud** gives most songs from big labels to its own website and app only: encrypted, or as a 30-second preview. The bot does not work around that. `src/bot/player/SoundCloudOpenExtractor.js` leaves them out of searches, also when a Spotify or Apple Music link needs a match. A link to an encrypted song is refused with a message that says why, and such a song in a playlist is skipped the same way. A link to a preview plays the preview.
 - **Spotify and Apple Music** links only provide the title and artist. The audio comes from a matching SoundCloud track, because that is the only extractor here that can stand in for another. The match can be a different version of the song.
 - **Spotify playlists and albums** need one correction. Without an API key, the library gives their tracks a wrong address. `src/bot/player/SpotifyLinkExtractor.js` puts in the right one, so the tracks can be saved and opened again.
 

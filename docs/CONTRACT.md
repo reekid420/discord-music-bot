@@ -38,6 +38,7 @@ What the parts of DJ Miyabi agree on. Change this page in the same commit as the
 | Preparing the next track | `src/bot/player/prefetch.js` |
 | Kept lookups | `src/bot/player/ExpiringCache.js` |
 | Saving and restoring tracks without a lookup | `src/bot/player/savedTracks.js` |
+| Songs SoundCloud does not give to other players | `src/bot/player/SoundCloudOpenExtractor.js` |
 | Joining voice during a lookup | `src/bot/utils/earlyJoin.js` |
 | Requests from another voice channel, and whether someone asked for music since the start | `src/bot/utils/voiceClaim.js` |
 | Downloads for `/extract`, and their limits | `src/bot/utils/extractMedia.js` |
@@ -95,7 +96,7 @@ These hold for every route:
 | `GET /api/guilds` | | `[{id, name, icon, memberCount}]` | 503 `starting` until Discord is ready |
 | `GET /api/player` | `?guild` | The [player state](#player-state) | 400 no guild |
 | `GET /api/player/search` | `?query` | `{tracks}`, at most 5. A link is opened, words search YouTube | 400 no query, 500 |
-| `POST /api/player/play` | `{guild, query}` | `{success, track, isPlaylist, trackCount?}` | 400 field missing, no voice channel or a link that is not an audio or video file, 404 unknown guild, 500 |
+| `POST /api/player/play` | `{guild, query}` | `{success, track, isPlaylist, trackCount?}` | 400 field missing, no voice channel, a link that is not an audio or video file, or one to an encrypted SoundCloud song, 404 unknown guild, 500 |
 | `POST /api/player/seek` | `{guild, position}` in ms | `{success, position}` | 400 no guild, 404 nothing playing, 500 |
 | `POST /api/player/skip` | `{guild}` | `{success}` | 400 no guild, 404 no queue |
 | `POST /api/player/pause` | `{guild}` | `{success}` | 400 no guild, 404 no queue |

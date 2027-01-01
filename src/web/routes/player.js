@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { QueryType } from 'discord-player';
 import { isUrl, pickSearchEngine } from '../../bot/utils/urlHelpers.js';
+import {
+  EncryptedSongError,
+  refuseEncrypted,
+} from '../../bot/player/SoundCloudOpenExtractor.js';
 import { refusalFor } from '../../bot/player/WebFileExtractor.js';
 import {
   buildPlayerState,
@@ -70,6 +74,7 @@ export function playerRoutes(client) {
           ...queueNodeDefaults(guildId),
         },
         searchEngine: pickSearchEngine(query, QueryType),
+        afterSearch: async (found) => refuseEncrypted(found),
         // Text plays its best match, so ask YouTube for no more than that
         requestOptions: isUrl(query) ? undefined : { singleResult: true },
       });
@@ -84,7 +89,7 @@ export function playerRoutes(client) {
       }
     } catch (err) {
       console.error('[Player]', err);
-      const refusal = refusalFor(query);
+      const refusal = err instanceof EncryptedSongError ? err.message : refusalFor(query);
       if (refusal) return res.status(400).json({ error: refusal });
       res.status(500).json({ error: 'Playback failed' });
     }

@@ -16,7 +16,7 @@ It accepts:
 
 - words, which search YouTube and then SoundCloud if YouTube finds nothing
 - YouTube videos and playlists, up to 100 tracks
-- SoundCloud links
+- SoundCloud links; many songs from big labels only play on SoundCloud's own website and app, and the bot says so
 - Spotify track, album and playlist links; the audio comes from SoundCloud
 - TikTok videos, short links and sound pages; a sound page adds up to 3 videos
 - links to audio and video files and internet radio on any website; [architecture](architecture.md#files-from-other-websites) lists the formats. If the link is something else, the bot says so
